@@ -210,8 +210,24 @@ impl Library {
             .map_err(|e| format!("Could not read the file for \"{}\": {e}", song.title))
     }
 
+    /// The song already stored with exactly these bytes, if any. The library
+    /// keeps one song per file content, so a new song needs bytes of its own.
+    pub fn with_same_file(&self, bytes: &[u8]) -> Result<Option<Song>, String> {
+        let hash = format!("{:x}", Sha256::digest(bytes));
+        let db = self.writer()?;
+        let id: Option<i64> = db
+            .query_row("SELECT id FROM songs WHERE hash = ?1", params![hash], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?;
+        drop(db);
+        id.map(|id| self.get(id)).transpose()
+    }
+
     /// Add a new song to the library. Purely additive: nothing existing is
-    /// touched, which is why this is the only write the server makes.
+    /// touched, which is why this is the only write the server makes. If a
+    /// song with exactly these bytes is already there, that song is returned
+    /// as it is (not renamed or moved); check `with_same_file` first when a
+    /// distinct song is wanted.
     pub fn create(&self, title: &str, bytes: &[u8]) -> Result<Song, String> {
         let title = title.trim();
         if title.is_empty() {
@@ -228,11 +244,12 @@ impl Library {
         db.execute(
             "INSERT INTO songs (title, file_name, hash, bytes, added_at)
              VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(hash) DO UPDATE SET title = excluded.title",
+             ON CONFLICT(hash) DO NOTHING",
             params![title, format!("{title}.mid"), hash, bytes.len() as i64, now()],
         )
         .map_err(|e| format!("Could not write to the library: {e}"))?;
-        if let Some(project) = self.new_songs_go_to {
+        let added = db.changes() > 0;
+        if let (true, Some(project)) = (added, self.new_songs_go_to) {
             db.execute("UPDATE songs SET project_id = ?2 WHERE hash = ?1", params![hash, project])
                 .map_err(|e| format!("Could not write to the library: {e}"))?;
         }

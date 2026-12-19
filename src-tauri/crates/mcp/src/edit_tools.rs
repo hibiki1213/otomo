@@ -492,13 +492,34 @@ fn create_song(args: &Value, library: &Library, data_dir: &std::path::Path) -> R
         score.set_key(sharps, minor)?;
     }
     let title = need_str(args, "title")?;
-    let song = library.create(title, &score.to_smf()?)?;
+    let song = create_distinct(library, &title, &mut score)?;
     let _ = data_dir;
     Ok(format!(
-        "Created \"{title}\" (song_id {}, {bpm:.0} BPM, {num}/{den}). \
+        "Created \"{}\" (song_id {}, {bpm:.0} BPM, {num}/{den}). \
          Add instruments with add_track, then write with write_bars.",
-        song.id
+        song.title, song.id
     ))
+}
+
+/// Add `score` as a new song, never folding it into one already there. The
+/// library keeps one song per file content, and blank songs with the same
+/// tempo, metre and key would otherwise be byte-identical, so the title is
+/// written into the file; if even that matches a song, the title is numbered
+/// ("Battle 2").
+fn create_distinct(library: &Library, title: &str, score: &mut Score) -> Result<Song, String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("Give the song a title.".into());
+    }
+    for n in 1..=99 {
+        let name = if n == 1 { title.to_string() } else { format!("{title} {n}") };
+        score.set_title(&name);
+        let bytes = score.to_smf()?;
+        if library.with_same_file(&bytes)?.is_none() {
+            return library.create(&name, &bytes);
+        }
+    }
+    Err(format!("There are already too many songs called \"{title}\"; give this one another title."))
 }
 
 /// A new song that starts as a copy of (part of) another.
@@ -523,14 +544,15 @@ fn create_from(args: &Value, library: &Library, data_dir: &std::path::Path, from
         Some(_) => need_bar(args, "to_bar")?.min(last),
         None => last,
     };
-    let score = source.excerpt(tracks.as_deref(), from_bar, to_bar)?;
+    let mut score = source.excerpt(tracks.as_deref(), from_bar, to_bar)?;
     let title = need_str(args, "title")?;
-    let song = library.create(title, &score.to_smf()?)?;
+    let song = create_distinct(library, &title, &mut score)?;
     let parts: Vec<String> =
         score.tracks.iter().enumerate().map(|(i, t)| format!("{i} {}", t.display_name())).collect();
     Ok(format!(
-        "Created \"{title}\" (song_id {}) from bars {from_bar}–{to_bar} of \"{}\". Tracks: {}. \
+        "Created \"{}\" (song_id {}) from bars {from_bar}–{to_bar} of \"{}\". Tracks: {}. \
          The original is unchanged; edit the new song with its song_id.",
+        song.title,
         song.id,
         original.title,
         parts.join(", ")
@@ -582,4 +604,37 @@ pub fn describe_staged(data_dir: &std::path::Path, song: &Song) -> Option<String
         out.push_str(&format!("  - {}\n", change.lines().next().unwrap_or(change)));
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::test_library;
+
+    /// Two blank songs with the same settings, and a whole-song copy, used to
+    /// be the same file, so the second renamed the first instead of adding a song.
+    #[test]
+    fn every_new_song_is_its_own() {
+        let (dir, lib) = test_library("distinct", true);
+        let make = |title: &str| {
+            call("create_song", &json!({ "title": title, "tempo": 100 }), &lib, &dir).unwrap()
+        };
+        make("Title");
+        make("Battle");
+        make("Battle");
+        let mut titles: Vec<String> = lib.list(None, None, 10).unwrap().into_iter().map(|s| s.title).collect();
+        titles.sort();
+        assert_eq!(titles, ["Battle", "Battle 2", "Title"]);
+
+        let title = lib.list(Some("Title"), None, 10).unwrap().remove(0);
+        call("create_song", &json!({ "title": "Title", "from_song_id": title.id }), &lib, &dir).unwrap();
+        assert_eq!(lib.get(title.id).unwrap().title, "Title", "the original keeps its name");
+        assert_eq!(lib.list(None, None, 10).unwrap().len(), 4);
+
+        // The same bytes again (a repeated download) leave the song as it was.
+        let bytes = lib.bytes(&title).unwrap();
+        assert_eq!(lib.with_same_file(&bytes).unwrap().map(|s| s.id), Some(title.id));
+        assert_eq!(lib.create("Renamed?", &bytes).unwrap().title, "Title");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

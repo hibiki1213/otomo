@@ -458,6 +458,16 @@ fn import(
     remarks: &[String],
 ) -> Result<Reply, String> {
     let mut library = Library::open(dir)?;
+    // The same file downloaded again is the song already there, left as it is.
+    if let Some(song) = library.with_same_file(smf)? {
+        return Ok(format!(
+            "This file is already in the library as \"{}\" (song_id {}); nothing was added (source {url}).\n\n{}",
+            song.title,
+            song.id,
+            describe(&song, score)
+        )
+        .into());
+    }
     let project = project_for_new_song(&library, args)?;
     if let Some(project) = &project {
         library.put_new_songs_in(project);

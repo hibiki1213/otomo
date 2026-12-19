@@ -26,6 +26,20 @@ impl Score {
         }
     }
 
+    /// Name the whole piece in the file (the conductor track's name, which
+    /// DAWs show as the title). Replaces any name it had.
+    pub fn set_title(&mut self, title: &str) {
+        use midly::{MetaMessage, TrackEventKind};
+        self.conductor_extra
+            .retain(|(_, e)| !matches!(e, TrackEventKind::Meta(MetaMessage::TrackName(_))));
+        let title = title.trim();
+        if !title.is_empty() {
+            // midly borrows event bytes; a title is small and set once per song.
+            let bytes: &'static [u8] = Box::leak(title.as_bytes().to_vec().into_boxed_slice());
+            self.conductor_extra.insert(0, (0, TrackEventKind::Meta(MetaMessage::TrackName(bytes))));
+        }
+    }
+
     pub(crate) fn recount(&mut self) {
         self.end_tick = self
             .tracks
