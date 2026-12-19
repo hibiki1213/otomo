@@ -761,16 +761,9 @@ export default function Player({
           <Toolbar
             song={song}
             title={source?.title ?? song.name.replace(/\.midi?$/i, "")}
-            position={position}
-            isPlaying={isPlaying}
-            volume={volume}
             currentBpm={currentBpm}
             currentTimeSig={currentTimeSig}
             currentKey={currentKey}
-            onTogglePlay={togglePlay}
-            onStop={stop}
-            onSkip={skip}
-            onVolume={onVolume}
             onOpen={onOpenFiles}
             onExport={onExport}
             onSound={onShowSound}
@@ -795,6 +788,7 @@ export default function Player({
 
           {notices}
 
+          <div className="stage">
           <ViewSwitcher
             primary={primaryView}
             onPrimaryChange={setPrimaryView}
@@ -812,7 +806,6 @@ export default function Player({
             buffer={songBuffer}
           />
 
-
           {song.textMeta.length > 0 && (
             <div className="meta-strip">
               {song.textMeta.slice(0, 3).map((t, i) => (
@@ -822,6 +815,18 @@ export default function Player({
               ))}
             </div>
           )}
+
+          <Transport
+            song={song}
+            position={position}
+            isPlaying={isPlaying}
+            volume={volume}
+            onTogglePlay={togglePlay}
+            onStop={stop}
+            onSkip={skip}
+            onVolume={onVolume}
+          />
+          </div>
 
           {error && <div className="error">{error}</div>}
 
@@ -976,26 +981,27 @@ function Fader({
           onDoubleClick={() => onChange(0)}
         />
       </div>
-      <span className={`fader-value${db === 0 ? "" : " moved"}`}>{dbLabel(db)}</span>
+      <span className={`fader-value${db === 0 ? "" : " moved"}`}>
+        {dbLabel(db)}
+        <span className="unit">dB</span>
+      </span>
     </div>
   );
 }
 
-/* ---------- top toolbar ---------- */
+/* ---------- header and transport ---------- */
 
+/**
+ * The pane's title bar, as in Cap's editor: what is open on the left, what
+ * to do with it on the right, export the one filled button. Dragging its
+ * empty space moves the window.
+ */
 function Toolbar({
   song,
   title,
-  position,
-  isPlaying,
-  volume,
   currentBpm,
   currentTimeSig,
   currentKey,
-  onTogglePlay,
-  onStop,
-  onSkip,
-  onVolume,
   onOpen,
   onExport,
   sound,
@@ -1005,16 +1011,9 @@ function Toolbar({
   song: SongInfo;
   /** The library's name for the song, which the user can rename. */
   title: string;
-  position: number;
-  isPlaying: boolean;
-  volume: number;
   currentBpm: number;
   currentTimeSig: TimeSignatureEvent | null;
   currentKey: KeySignatureEvent | null;
-  onTogglePlay: () => void;
-  onStop: () => void;
-  onSkip: (delta: number) => void;
-  onVolume: (v: number) => void;
   onOpen: () => void;
   onExport?: () => void;
   /** The sound settings (engine, room, seat, output), behind one button. */
@@ -1029,70 +1028,22 @@ function Toolbar({
   const keyVaries = song.keySignatures.length > 1;
   return (
     <div className="toolbar" data-tauri-drag-region>
-      <div className="toolbar-group">
-        <button
-          className="transport-btn"
-          onClick={() => onSkip(-5)}
-          aria-label={t.player.back5}
-          title={t.player.back5}
-        >
-          <Icon path={ICON.back} size={16} />
-        </button>
-        <button
-          className="transport-btn primary"
-          onClick={onTogglePlay}
-          aria-label={isPlaying ? t.player.pause : t.player.play}
-          title={t.player.playTitle}
-        >
-          <Icon path={isPlaying ? ICON.pause : ICON.play} size={18} />
-        </button>
-        <button
-          className="transport-btn"
-          onClick={onStop}
-          aria-label={t.player.stop}
-          title={t.player.stop}
-        >
-          <Icon path={ICON.stop} size={12} />
-        </button>
-        <button
-          className="transport-btn"
-          onClick={() => onSkip(5)}
-          aria-label={t.player.forward5}
-          title={t.player.forward5}
-        >
-          <Icon path={ICON.forward} size={16} />
-        </button>
-      </div>
-
-      <div className="time-display">
-        {formatTime(position)}
-        <span className="total">/ {formatDuration(song.duration)}</span>
-      </div>
-
       <div className="song-title" data-tauri-drag-region>
         <div className="song-name" data-tauri-drag-region>
           {title}
         </div>
         <div className="song-meta" data-tauri-drag-region>
-          {tempoVaries ? (
-            <>
-              <span style={{ color: "var(--accent)" }}>{currentBpm}</span>
-              <span style={{ opacity: 0.6 }}> BPM</span>
-              <span style={{ opacity: 0.5, fontSize: 10, marginLeft: 4 }}>
-                ({song.bpmMin}–{song.bpmMax})
-              </span>
-            </>
-          ) : (
-            <>{song.bpm} BPM</>
+          <span className={tempoVaries ? "varies" : undefined}>{tempoVaries ? currentBpm : song.bpm}</span> BPM
+          {tempoVaries && (
+            <span className="range">
+              {" "}
+              ({song.bpmMin}–{song.bpmMax})
+            </span>
           )}
           {currentTimeSig && (
             <>
               <span className="dot">·</span>
-              <span
-                style={{
-                  color: tsVaries ? "var(--accent)" : undefined,
-                }}
-              >
+              <span className={tsVaries ? "varies" : undefined}>
                 {currentTimeSig.numerator}/{currentTimeSig.denominator}
               </span>
             </>
@@ -1100,13 +1051,7 @@ function Toolbar({
           {currentKey && (
             <>
               <span className="dot">·</span>
-              <span
-                style={{
-                  color: keyVaries ? "var(--accent)" : undefined,
-                }}
-              >
-                {keySignatureLabel(currentKey)}
-              </span>
+              <span className={keyVaries ? "varies" : undefined}>{keySignatureLabel(currentKey)}</span>
             </>
           )}
           <span className="dot">·</span>
@@ -1114,19 +1059,6 @@ function Toolbar({
           <span className="dot">·</span>
           {t.player.noteCount(song.notes.length)}
         </div>
-      </div>
-
-      <div className="volume-cluster">
-        <Icon path={ICON.speaker} size={15} />
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={volume}
-          onChange={(e) => onVolume(Number(e.target.value))}
-          aria-label={t.player.volume}
-        />
       </div>
 
       <div className="toolbar-actions">
@@ -1143,10 +1075,87 @@ function Toolbar({
           <FolderIcon />
         </ToolButton>
         {onExport && (
-          <ToolButton title={t.player.exportScoreTitle} onClick={onExport}>
+          <button className="btn-primary export-btn" onClick={onExport} title={t.player.exportScoreTitle}>
             <ExportIcon />
-          </ToolButton>
+            <span>{t.player.exportScore}</span>
+          </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Playback, under the views as in Cap's player: the clock on the left, the
+ * transport in the middle around one round play button, the level on the
+ * right.
+ */
+function Transport({
+  song,
+  position,
+  isPlaying,
+  volume,
+  onTogglePlay,
+  onStop,
+  onSkip,
+  onVolume,
+}: {
+  song: SongInfo;
+  position: number;
+  isPlaying: boolean;
+  volume: number;
+  onTogglePlay: () => void;
+  onStop: () => void;
+  onSkip: (delta: number) => void;
+  onVolume: (v: number) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="transport">
+      <div className="transport-side">
+        <div className="time-display">
+          {formatTime(position)}
+          <span className="total"> / {formatDuration(song.duration)}</span>
+        </div>
+      </div>
+
+      <div className="transport-main">
+        <button className="transport-btn" onClick={onStop} aria-label={t.player.stop} title={t.player.stop}>
+          <Icon path={ICON.stop} size={11} />
+        </button>
+        <button className="transport-btn" onClick={() => onSkip(-5)} aria-label={t.player.back5} title={t.player.back5}>
+          <Icon path={ICON.back} size={15} />
+        </button>
+        <button
+          className="transport-play"
+          onClick={onTogglePlay}
+          aria-label={isPlaying ? t.player.pause : t.player.play}
+          title={t.player.playTitle}
+        >
+          <Icon path={isPlaying ? ICON.pause : ICON.play} size={15} />
+        </button>
+        <button className="transport-btn" onClick={() => onSkip(5)} aria-label={t.player.forward5} title={t.player.forward5}>
+          <Icon path={ICON.forward} size={15} />
+        </button>
+        {/* Balances the stop button, so play sits in the middle. */}
+        <span className="transport-btn" aria-hidden />
+      </div>
+
+      <div className="transport-side end">
+        <div className="volume-cluster">
+          <Icon path={ICON.speaker} size={15} />
+          <input
+            type="range"
+            className="slider"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            style={{ "--fill": `${volume * 100}%` } as React.CSSProperties}
+            onChange={(e) => onVolume(Number(e.target.value))}
+            aria-label={t.player.volume}
+          />
+        </div>
       </div>
     </div>
   );

@@ -1,18 +1,26 @@
 :root {
-  --bg: #0d0e10;
-  --bg-2: #111316;
-  --panel: #16181c;
-  --panel-2: #1c1f24;
-  --panel-3: #23262c;
-  --hover: rgba(255, 255, 255, 0.04);
-  --border: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.1);
-  --text: #e8eaed;
-  --text-dim: #a4a8af;
-  --text-faint: #6d7077;
-  --accent: #0076ff;
-  --accent-press: #0062d6;
+  /* Surfaces, after Cap's editor: a layered, low-contrast system where each
+     step is a little lighter (window < card < control) and one blue is the
+     only colour. Text clears WCAG AA on every surface it sits on. */
+  --bg: #0c0d10;
+  --bg-2: #0e0f12;
+  --panel: #16171b;
+  --panel-2: #1b1c21;
+  --panel-3: #24262c;
+  --hover: rgba(255, 255, 255, 0.05);
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text: #f5f5f7;
+  --text-dim: #b8b9c2;
+  --text-faint: #9a9ba5;
+  --accent: #0a84ff;
+  --accent-press: #0563d8;
   --accent-ink: #ffffff;
+  /* A fill under white text: deep enough for it, lit at the top. */
+  --accent-fill: #0563d8;
+  --accent-fill-2: #1670e6;
+  /* Accent-coloured words and icons, bright enough on the dark cards. */
+  --accent-text: #5aaaff;
   /* The pale blue. On dark it is the ink of things switched on (on a tint of
      the accent); on light it is their background, with the deeper blue on it. */
   --accent-soft: #c3daff;
@@ -20,57 +28,85 @@
   --accent-tint-ink: var(--accent-soft);
   --accent-tint-hover: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Let the desktop through behind the sidebar (macOS vibrancy). */
-  --sidebar: rgba(28, 30, 34, 0.5);
-  --control: rgba(255, 255, 255, 0.07);
-  --menu: rgba(38, 40, 45, 0.82);
-  --accent-blue: var(--accent-soft);
+  --sidebar: rgba(22, 23, 27, 0.6);
+  --control: rgba(255, 255, 255, 0.05);
+  --control-hover: rgba(255, 255, 255, 0.086);
+  --control-active: rgba(255, 255, 255, 0.13);
+  /* A slider's rail: visible against the card without colour. */
+  --rail: rgba(255, 255, 255, 0.22);
+  --menu: rgba(30, 31, 36, 0.9);
+  --accent-blue: var(--accent-text);
   --danger: #ff5d5d;
   --playhead: #f5a623;
   --grid: rgba(255, 255, 255, 0.04);
   --grid-strong: rgba(255, 255, 255, 0.09);
-  --roll-bg: #0a0b0d;
+  --roll-bg: #0e0f12;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset,
     0 18px 60px rgba(0, 0, 0, 0.5);
+  /* Cards float on the window with an even gutter, lifted by a hairline and
+     a soft shadow; popovers lift further. */
+  --gutter: 8px;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+  --pop-shadow: 0 16px 44px rgba(0, 0, 0, 0.62);
+  --radius-card: 14px;
+  --radius-pop: 12px;
+  --radius-tile: 12px;
+  --radius-btn: 8px;
+  /* One motion: quick, easing out, 180 ms. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur: 0.18s;
   /* One title bar across all three columns, so their hairlines line up and
      the panel toggles stay put. Matches tauri.conf.json's trafficLightPosition. */
   --titlebar-h: 52px;
   /* Segmented controls: a sunken track, a raised thumb for the choice. */
-  --seg-track: rgba(0, 0, 0, 0.25);
-  --seg-thumb: rgba(255, 255, 255, 0.12);
+  --seg-track: rgba(255, 255, 255, 0.05);
+  --seg-thumb: #2c2e35;
   --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", "SF Mono",
     Menlo, Consolas, monospace;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #ebecef;
-    --bg-2: #f3f4f6;
+    --bg: #f2f2f5;
+    --bg-2: #f7f7f9;
     --panel: #ffffff;
-    --panel-2: #fafafa;
+    --panel-2: #fbfbfc;
     /* Buttons and fields: one flat grey, and no outline (see the end). */
-    --panel-3: #f5f5f5;
-    --hover: rgba(0, 0, 0, 0.05);
-    --border: rgba(0, 0, 0, 0.06);
-    --border-strong: rgba(0, 0, 0, 0.08);
-    /* Grey, not black: the text never shouts. */
-    --text: #737373;
-    --text-dim: #737373;
-    --text-faint: #a3a3a3;
+    --panel-3: #f2f2f4;
+    --hover: rgba(0, 0, 0, 0.045);
+    --border: rgba(0, 0, 0, 0.08);
+    --border-strong: rgba(0, 0, 0, 0.13);
+    --text: #17171a;
+    --text-dim: #4f4f56;
+    --text-faint: #68686f;
+    --accent: #0a7cff;
+    --accent-press: #0058c8;
+    --accent-text: #0058c8;
     --grid: rgba(0, 0, 0, 0.05);
     --grid-strong: rgba(0, 0, 0, 0.1);
-    --roll-bg: #f4f5f7;
-    --accent-press: #0062d6;
+    --roll-bg: #f7f7f9;
     --accent-tint: var(--accent-soft);
     --accent-tint-ink: var(--accent-press);
     --accent-tint-hover: color-mix(in srgb, var(--accent-soft) 80%, var(--accent));
     --accent-blue: var(--accent-press);
     --sidebar: rgba(246, 247, 249, 0.55);
-    --control: #f5f5f5;
-    --menu: rgba(250, 250, 252, 0.85);
-    --seg-track: #f5f5f5;
+    --control: rgba(0, 0, 0, 0.03);
+    --control-hover: rgba(0, 0, 0, 0.06);
+    --control-active: rgba(0, 0, 0, 0.094);
+    --rail: rgba(0, 0, 0, 0.2);
+    --menu: rgba(252, 252, 253, 0.92);
+    --seg-track: rgba(0, 0, 0, 0.045);
     --seg-thumb: #ffffff;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    --pop-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
     --shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset,
       0 8px 28px rgba(0, 0, 0, 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0s;
   }
 }
 
@@ -163,7 +199,7 @@ button:focus-visible,
   align-items: center;
   justify-content: center;
   color: var(--text-faint);
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .panel-toggle:hover {
@@ -507,7 +543,7 @@ button:focus-visible,
   border-radius: 6px;
   font-size: 12px;
   color: var(--text-faint);
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .sidebar-settings:hover {
@@ -697,7 +733,7 @@ button:focus-visible,
 .btn-quiet {
   font-size: 12px;
   padding: 5px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-btn);
   color: var(--text);
   background: var(--panel-3);
   border: 1px solid var(--border);
@@ -769,7 +805,7 @@ button:focus-visible,
   border-radius: 14px;
   background: var(--panel);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 .chat-compose.is-home:focus-within {
@@ -798,7 +834,7 @@ button:focus-visible,
   font-size: 12.5px;
   color: var(--text-dim);
   border: 1px solid var(--border-strong);
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .home-starter:hover {
@@ -900,7 +936,7 @@ button:focus-visible,
   gap: 14px;
   text-align: center;
   background: var(--panel-2);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 
 .dropzone.dragging {
@@ -937,8 +973,8 @@ button:focus-visible,
   font-size: 13px;
   font-weight: 600;
   padding: 8px 18px;
-  border-radius: 6px;
-  transition: background 0.12s ease;
+  border-radius: var(--radius-btn);
+  transition: background var(--dur) var(--ease);
 }
 
 .btn-filled:hover {
@@ -951,9 +987,9 @@ button:focus-visible,
   font-size: 12px;
   font-weight: 500;
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-btn);
   border: 1px solid var(--border);
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
 .btn-ghost:hover {
@@ -961,9 +997,10 @@ button:focus-visible,
   border-color: var(--border-strong);
 }
 
-/* ---------- Toolbar (transport header) ---------- */
-/* Doubles as this pane's title bar: it stays put while the views scroll, and
-   dragging its empty space moves the window. */
+/* ---------- Header ----------
+   The pane's title bar, as in Cap's editor: on the window itself, not a bar
+   of its own, so the cards under it float. It stays put while the views
+   scroll, and dragging its empty space moves the window. */
 .toolbar {
   position: sticky;
   top: 0;
@@ -973,13 +1010,12 @@ button:focus-visible,
   gap: 12px;
   height: var(--titlebar-h);
   flex: none;
-  padding: 0 14px;
+  padding: 0 calc(var(--gutter) + 6px);
   container: toolbar / inline-size;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  background: var(--bg);
 }
 
-/* With a panel hidden its toggle sits over the toolbar: make room for it
+/* With a panel hidden its toggle sits over the header: make room for it
    (and on the left, for the traffic lights too). */
 .shell.sidebar-closed .toolbar {
   padding-left: 128px;
@@ -993,75 +1029,11 @@ button:focus-visible,
   padding-right: 52px;
 }
 
-.toolbar-group {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .toolbar-actions {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
-}
-
-.transport-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-dim);
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.transport-btn:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.transport-btn.primary {
-  width: 34px;
-  height: 34px;
-  margin: 0 2px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.transport-btn.primary:hover {
-  background: var(--accent-press);
-  color: var(--accent-ink);
-}
-
-.transport-btn.active {
-  background: var(--accent-tint);
-  border-color: transparent;
-  color: var(--accent-tint-ink);
-}
-
-.time-display {
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.time-display .sep {
-  color: var(--text-faint);
-  margin: 0 4px;
-}
-
-.time-display .total {
-  color: var(--text-faint);
-  font-size: 11.5px;
-  margin-left: 5px;
+  gap: 4px;
 }
 
 .song-title {
@@ -1069,8 +1041,7 @@ button:focus-visible,
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 4px;
+  gap: 1px;
 }
 
 .song-name {
@@ -1083,18 +1054,161 @@ button:focus-visible,
 }
 
 .song-meta {
-  font-size: 11px;
-  color: var(--text-dim);
-  font-family: var(--font-mono);
-  letter-spacing: 0.02em;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.song-meta .varies {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.song-meta .range {
+  opacity: 0.8;
+}
+
 .song-meta .dot {
   margin: 0 6px;
-  opacity: 0.4;
+  opacity: 0.5;
+}
+
+/* The one filled button in the header, as Cap's Export. */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  margin-left: 4px;
+  border-radius: var(--radius-btn);
+  background: linear-gradient(var(--accent-fill-2), var(--accent-fill));
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  transition: filter var(--dur) var(--ease);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.btn-primary:active {
+  filter: brightness(0.94);
+}
+
+@container toolbar (max-width: 520px) {
+  .export-btn span {
+    display: none;
+  }
+
+  .export-btn {
+    padding: 0 8px;
+  }
+}
+
+/* ---------- Stage ----------
+   The views and the transport, one card on the window, the way Cap floats
+   its player: an even gutter round it, a hairline and a soft shadow. */
+.stage {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 var(--gutter);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+/* ---------- Transport ----------
+   Under the views as in Cap's player: the clock on the left, the transport
+   centred around one round play button, the level on the right. */
+.transport {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+  container: transport / inline-size;
+}
+
+.transport-side {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.transport-side.end {
+  justify-content: flex-end;
+}
+
+.transport-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.transport-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-btn);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+button.transport-btn:hover {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+/* Filled with the text colour, not the accent: the accent marks what is
+   chosen, and play is an action. */
+.transport-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--text);
+  color: var(--panel);
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+
+.transport-play:hover {
+  opacity: 0.88;
+}
+
+.transport-play:active {
+  transform: scale(0.94);
+}
+
+.time-display {
+  flex: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.time-display .total {
+  color: var(--text-faint);
+  font-weight: 400;
 }
 
 .volume-cluster {
@@ -1105,18 +1219,46 @@ button:focus-visible,
   color: var(--text-dim);
 }
 
-/* A narrow pane keeps the transport and the title; the rest steps aside. */
-@container toolbar (max-width: 640px) {
-  .volume-cluster input[type="range"] {
-    width: 64px;
-  }
+.volume-cluster .slider {
+  width: 96px;
 }
 
-@container toolbar (max-width: 520px) {
+/* A narrow pane keeps the transport; the rest steps aside. */
+@container transport (max-width: 440px) {
   .volume-cluster,
   .time-display .total {
     display: none;
   }
+}
+
+/* A slider, as Cap's: the part up to the thumb in the accent, the rest a
+   rail that reads without colour, a white thumb with a shadow. Set --fill
+   to the value's place, 0–100%. */
+input[type="range"].slider {
+  height: 4px;
+  border: none;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fill, 0%),
+    var(--rail) var(--fill, 0%)
+  );
+}
+
+input[type="range"].slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform var(--dur) var(--ease);
+}
+
+input[type="range"].slider:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"].slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 input[type="range"] {
@@ -1165,7 +1307,6 @@ input[type="range"]::-moz-range-thumb {
   height: 40px;
   container: viewbar / inline-size;
   padding: 0 8px 0 10px;
-  background: var(--panel-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -1237,7 +1378,7 @@ input[type="range"]::-moz-range-thumb {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-dim);
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .segmented-control button:hover {
@@ -1262,7 +1403,7 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 6px;
   font-size: 12px;
   color: var(--text-dim);
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .tool-btn:hover:not(:disabled),
@@ -1438,7 +1579,7 @@ input[type="range"]::-moz-range-thumb {
   background: transparent;
   color: var(--text-faint);
   border: 1px solid var(--border);
-  transition: all 0.12s ease;
+  transition: all var(--dur) var(--ease);
   font-family: inherit;
 }
 
@@ -1511,7 +1652,7 @@ input[type="range"]::-moz-range-thumb {
   background: transparent;
   color: var(--text-dim);
   border: 1px solid var(--border);
-  transition: all 0.12s ease;
+  transition: all var(--dur) var(--ease);
 }
 
 .toggle-chip:hover {
@@ -1809,13 +1950,17 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-top: 1px solid var(--border);
+  margin: var(--gutter);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
   background: var(--panel);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
 }
 
 .tracks-resize {
   position: absolute;
-  top: -3px;
+  top: 0;
   left: 0;
   right: 0;
   height: 6px;
@@ -1838,13 +1983,12 @@ body.resizing-rows {
   align-items: center;
   gap: 6px;
   width: 100%;
-  height: 30px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 14px;
   font-size: 12px;
   font-weight: 600;
   text-align: left;
   color: var(--text-dim);
-  background: var(--panel-2);
 }
 
 .tracks:not(.closed) .tracks-head {
@@ -1856,7 +2000,7 @@ body.resizing-rows {
 }
 
 .tracks-chevron {
-  transition: transform 0.15s ease;
+  transition: transform var(--dur) var(--ease);
 }
 
 .tracks:not(.closed) .tracks-chevron {
@@ -1875,7 +2019,7 @@ body.resizing-rows {
   gap: 10px;
   padding: 6px 14px;
   border-bottom: 1px solid var(--border);
-  transition: background 0.1s ease;
+  transition: background var(--dur) var(--ease);
 }
 
 .track-row:last-child {
@@ -1928,7 +2072,7 @@ body.resizing-rows {
   padding: 3px 6px;
   appearance: none;
   cursor: pointer;
-  transition: border-color 0.1s ease, background 0.1s ease;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 
 .track-instrument-select:hover:not(:disabled) {
@@ -1959,7 +2103,7 @@ body.resizing-rows {
   color: var(--text-dim);
   background: var(--panel-3);
   border: 1px solid var(--border);
-  transition: all 0.1s ease;
+  transition: all var(--dur) var(--ease);
 }
 
 .mute-btn:hover {
@@ -1986,7 +2130,7 @@ body.resizing-rows {
   color: var(--text-dim);
   background: var(--panel-3);
   border: 1px solid var(--border);
-  transition: all 0.1s ease;
+  transition: all var(--dur) var(--ease);
 }
 
 .solo-btn:hover {
@@ -2025,8 +2169,7 @@ body.resizing-rows {
   right: 0;
   height: 4px;
   border-radius: 2px;
-  background: var(--panel-3);
-  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--rail);
 }
 
 .fader-fill {
@@ -2034,7 +2177,7 @@ body.resizing-rows {
   left: 0;
   height: 4px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: var(--accent);
   pointer-events: none;
 }
 
@@ -2070,9 +2213,8 @@ body.resizing-rows {
   height: 12px;
   margin-top: 4px;
   border-radius: 50%;
-  background: var(--text);
-  border: 2px solid var(--panel);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .fader input[type="range"]:focus-visible {
@@ -2084,9 +2226,8 @@ body.resizing-rows {
 }
 
 .fader-value {
-  width: 34px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  width: 50px;
+  font-size: 11px;
   text-align: right;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
@@ -2096,11 +2237,16 @@ body.resizing-rows {
   color: var(--text-dim);
 }
 
+.fader-value .unit {
+  margin-left: 3px;
+  font-size: 10px;
+  opacity: 0.75;
+}
+
 /* ---------- Meta strip (text events, credits) ---------- */
 .meta-strip {
   padding: 8px 14px;
   border-top: 1px solid var(--border);
-  background: var(--panel-2);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2241,7 +2387,7 @@ body.resizing-rows {
   border-radius: 4px;
   font-size: 12px;
   color: var(--text-dim);
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .segmented button:hover:not(:disabled) {
@@ -2424,7 +2570,7 @@ body.resizing-rows {
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  transition: width 0.2s ease;
+  transition: width var(--dur) var(--ease);
 }
 
 /* No size from the server: a band sweeping across instead of a fill. */
@@ -2571,8 +2717,17 @@ body.resizing-rows {
   flex-direction: column;
   min-height: 0;
   height: 100%;
+  background: var(--bg);
+}
+
+/* What the tab shows, as a card beside the stage (Cap's side panel). */
+.chat > .panel-pane {
+  margin: 0 var(--gutter) var(--gutter) 0;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
   background: var(--panel);
-  border-left: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
 }
 
 .chat {
@@ -2608,8 +2763,7 @@ body.resizing {
   align-items: center;
   gap: 2px;
   /* The right end belongs to the panel toggle. */
-  padding: 0 46px 0 var(--c-space-4);
-  border-bottom: 1px solid var(--border);
+  padding: 0 46px 0 2px;
 }
 
 /* The panel's switcher, Chat | Sound: the pill tabs of Cap's editor. Only
@@ -3764,7 +3918,7 @@ body.resizing {
   align-items: center;
   gap: 16px;
   padding: 4px 24px 24px;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur) var(--ease);
 }
 
 .export-pages.is-stale {
