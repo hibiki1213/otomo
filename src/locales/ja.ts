@@ -66,6 +66,13 @@ export const ja: Messages = {
     showInFinder: "Finder で表示",
     exportScore: "書き出す…",
     remove: "ライブラリから削除",
+    projects: "プロジェクト",
+    newProject: "新規プロジェクト…",
+    untitledProject: "名称未設定プロジェクト",
+    moveToProject: "プロジェクトに移動",
+    removeFromProject: "プロジェクトから外す",
+    deleteProject: "プロジェクトを削除",
+    projectEmpty: "まだ曲がありません",
   },
 
   settings: {

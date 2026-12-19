@@ -50,6 +50,19 @@ pub struct SongRecord {
     pub can_undo: bool,
     /// A version that was undone, to step forward to again (⌘⇧Z).
     pub can_redo: bool,
+    /// The project the song belongs to, if any.
+    pub project_id: Option<i64>,
+    pub project_name: Option<String>,
+}
+
+/// A named set of songs meant to go together: a game's soundtrack, the cues
+/// of one film.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRecord {
+    pub id: i64,
+    pub name: String,
+    pub created_at: i64,
 }
 
 const SCHEMA: &str = "
@@ -67,7 +80,8 @@ CREATE TABLE IF NOT EXISTS songs (
     added_at    INTEGER NOT NULL,
     last_played INTEGER,
     play_count  INTEGER NOT NULL DEFAULT 0,
-    favorite    INTEGER NOT NULL DEFAULT 0
+    favorite    INTEGER NOT NULL DEFAULT 0,
+    project_id  INTEGER
 );
 CREATE INDEX IF NOT EXISTS songs_recent ON songs (last_played DESC, added_at DESC);
 -- What each track was last set to play through, by a person or by Claude.
@@ -101,7 +115,42 @@ CREATE TABLE IF NOT EXISTS user_instruments (
     name        TEXT    NOT NULL,
     added_at    INTEGER NOT NULL
 );
+-- Named sets of songs (a game's soundtrack, a film's cues). A song is in at
+-- most one, through songs.project_id; deleting a project leaves its songs.
+CREATE TABLE IF NOT EXISTS projects (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    created_at  INTEGER NOT NULL
+);
 ";
+
+/// Bring a library of any age up to the current schema. Each step only adds,
+/// so an existing library keeps every song as it was.
+fn migrate(db: &Connection) -> Result<(), String> {
+    db.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
+    let has = |column: &str| -> Result<bool, String> {
+        db.query_row("SELECT EXISTS (SELECT 1 FROM pragma_table_info('songs') WHERE name = ?1)", params![column], |r| {
+            r.get(0)
+        })
+        .map_err(|e| e.to_string())
+    };
+    // Libraries made before applied edits existed have no room to remember
+    // what a song looked like beforehand; give them one…
+    if !has("previous_hash")? {
+        db.execute("ALTER TABLE songs ADD COLUMN previous_hash TEXT", []).map_err(|e| e.to_string())?;
+    }
+    // …and before the history, a place to say which version is in use…
+    if !has("version")? {
+        db.execute("ALTER TABLE songs ADD COLUMN version INTEGER", []).map_err(|e| e.to_string())?;
+    }
+    // …and before projects, a place to say which one a song is in (none, for
+    // every song that was already there).
+    if !has("project_id")? {
+        db.execute("ALTER TABLE songs ADD COLUMN project_id INTEGER", []).map_err(|e| e.to_string())?;
+    }
+    db.execute_batch("CREATE INDEX IF NOT EXISTS songs_project ON songs (project_id);")
+        .map_err(|e| e.to_string())
+}
 
 /// A track's remembered instrument.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -134,12 +183,7 @@ impl SongLibrary {
         // Survive a crash mid-write without losing the library.
         db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
             .map_err(|e| e.to_string())?;
-        db.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
-        // Libraries made before applied edits existed have no room to
-        // remember what a song looked like beforehand; give them one.
-        let _ = db.execute("ALTER TABLE songs ADD COLUMN previous_hash TEXT", []);
-        // …and before the history, a place to say which version is in use.
-        let _ = db.execute("ALTER TABLE songs ADD COLUMN version INTEGER", []);
+        migrate(&db)?;
         Ok(Self { db: Mutex::new(db), dir, pending: root.join("pending") })
     }
 
@@ -387,6 +431,81 @@ impl SongLibrary {
         std::fs::write(&note_path, note.to_string()).map_err(|e| e.to_string())
     }
 
+    /// Every project, by name.
+    pub fn projects(&self) -> Result<Vec<ProjectRecord>, String> {
+        let db = self.lock()?;
+        let mut stmt = db
+            .prepare("SELECT id, name, created_at FROM projects ORDER BY name COLLATE NOCASE, id")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok(ProjectRecord { id: r.get(0)?, name: r.get(1)?, created_at: r.get(2)? }))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())
+    }
+
+    /// Start a project. A name already in use gets a number ("Film 2"), so
+    /// pressing "New project" twice makes two.
+    pub fn create_project(&self, name: &str) -> Result<ProjectRecord, String> {
+        let base = project_name(name)?;
+        let db = self.lock()?;
+        let mut name = base.to_owned();
+        let mut n = 1;
+        while db
+            .query_row("SELECT EXISTS (SELECT 1 FROM projects WHERE name = ?1)", params![name], |r| r.get::<_, bool>(0))
+            .map_err(|e| e.to_string())?
+        {
+            n += 1;
+            name = format!("{base} {n}");
+        }
+        let created_at = now();
+        db.execute("INSERT INTO projects (name, created_at) VALUES (?1, ?2)", params![name, created_at])
+            .map_err(|e| e.to_string())?;
+        Ok(ProjectRecord { id: db.last_insert_rowid(), name, created_at })
+    }
+
+    pub fn rename_project(&self, id: i64, name: &str) -> Result<(), String> {
+        let name = project_name(name)?;
+        let changed = self
+            .lock()?
+            .execute("UPDATE projects SET name = ?2 WHERE id = ?1", params![id, name])
+            .map_err(|e| {
+                if e.to_string().contains("UNIQUE") {
+                    tr!("「{name}」というプロジェクトはすでにあります。", "There is already a project called \"{name}\".")
+                } else {
+                    e.to_string()
+                }
+            })?;
+        if changed == 0 {
+            return Err(tr!("そのプロジェクトは見つかりません。", "That project no longer exists."));
+        }
+        Ok(())
+    }
+
+    /// Delete a project. Its songs stay in the library, in no project.
+    pub fn delete_project(&self, id: i64) -> Result<(), String> {
+        let db = self.lock()?;
+        db.execute("UPDATE songs SET project_id = NULL WHERE project_id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        db.execute("DELETE FROM projects WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Put a song in a project, or take it out of the one it is in (`None`).
+    pub fn set_project(&self, song: i64, project: Option<i64>) -> Result<SongRecord, String> {
+        let db = self.lock()?;
+        if let Some(project) = project {
+            let exists: bool = db
+                .query_row("SELECT EXISTS (SELECT 1 FROM projects WHERE id = ?1)", params![project], |r| r.get(0))
+                .map_err(|e| e.to_string())?;
+            if !exists {
+                return Err(tr!("そのプロジェクトは見つかりません。", "That project no longer exists."));
+            }
+        }
+        db.execute("UPDATE songs SET project_id = ?2 WHERE id = ?1", params![song, project])
+            .map_err(|e| e.to_string())?;
+        get(&db, song)
+    }
+
     fn read(&self, id: i64) -> Result<Vec<u8>, String> {
         let db = self.lock()?;
         let hash: String = db
@@ -397,6 +516,15 @@ impl SongLibrary {
         drop(db);
         std::fs::read(self.path_for(&hash)).map_err(|e| e.to_string())
     }
+}
+
+/// A project's name, trimmed; never empty.
+fn project_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(tr!("名前を入力してください。", "Enter a name."));
+    }
+    Ok(name)
 }
 
 /// How many versions of a song are kept for undo.
@@ -468,7 +596,8 @@ const COLUMNS: &str = "id, title, file_name, bytes, source_path, duration, track
                        added_at, last_played, play_count, favorite,
                        EXISTS (SELECT 1 FROM song_versions v WHERE v.song_id = songs.id AND v.id < songs.version)
                          OR (songs.version IS NULL AND previous_hash IS NOT NULL),
-                       EXISTS (SELECT 1 FROM song_versions v WHERE v.song_id = songs.id AND v.id > songs.version)";
+                       EXISTS (SELECT 1 FROM song_versions v WHERE v.song_id = songs.id AND v.id > songs.version),
+                       project_id, (SELECT name FROM projects p WHERE p.id = songs.project_id)";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SongRecord> {
     Ok(SongRecord {
@@ -485,6 +614,8 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SongRecord> {
         favorite: r.get::<_, i64>(10)? != 0,
         can_undo: r.get::<_, bool>(11)?,
         can_redo: r.get::<_, bool>(12)?,
+        project_id: r.get(13)?,
+        project_name: r.get(14)?,
     })
 }
 
@@ -770,6 +901,38 @@ pub fn songs_remove(library: State<'_, SongLibrary>, id: i64) -> Result<(), Stri
     Ok(())
 }
 
+/// Every project, by name — including ones with no songs yet.
+#[tauri::command]
+pub fn projects_list(library: State<'_, SongLibrary>) -> Result<Vec<ProjectRecord>, String> {
+    library.projects()
+}
+
+#[tauri::command]
+pub fn projects_create(library: State<'_, SongLibrary>, name: String) -> Result<ProjectRecord, String> {
+    library.create_project(&name)
+}
+
+#[tauri::command]
+pub fn projects_rename(library: State<'_, SongLibrary>, id: i64, name: String) -> Result<(), String> {
+    library.rename_project(id, &name)
+}
+
+/// Delete a project; its songs stay in the library.
+#[tauri::command]
+pub fn projects_delete(library: State<'_, SongLibrary>, id: i64) -> Result<(), String> {
+    library.delete_project(id)
+}
+
+/// Move a song into a project, or out of one with `project: null`.
+#[tauri::command]
+pub fn songs_set_project(
+    library: State<'_, SongLibrary>,
+    id: i64,
+    project: Option<i64>,
+) -> Result<SongRecord, String> {
+    library.set_project(id, project)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -777,7 +940,7 @@ mod tests {
     fn library(dir: &Path) -> SongLibrary {
         std::fs::create_dir_all(dir.join("songs")).unwrap();
         let db = Connection::open(dir.join("library.db")).unwrap();
-        db.execute_batch(SCHEMA).unwrap();
+        migrate(&db).unwrap();
         SongLibrary { db: Mutex::new(db), dir: dir.join("songs"), pending: dir.join("pending") }
     }
 
@@ -911,6 +1074,90 @@ mod tests {
 
         lib.clear_instruments(a.id).unwrap();
         assert!(lib.instruments(a.id).unwrap().is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_older_library_gains_projects_without_losing_songs() {
+        let dir = std::env::temp_dir().join(format!("otomo-songs-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A library from before undo history and before projects.
+        let db = Connection::open(dir.join("library.db")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE songs (
+                id INTEGER PRIMARY KEY, title TEXT NOT NULL, file_name TEXT NOT NULL,
+                hash TEXT NOT NULL UNIQUE, bytes INTEGER NOT NULL, source_path TEXT,
+                duration REAL NOT NULL DEFAULT 0, track_count INTEGER NOT NULL DEFAULT 0,
+                added_at INTEGER NOT NULL, last_played INTEGER,
+                play_count INTEGER NOT NULL DEFAULT 0, favorite INTEGER NOT NULL DEFAULT 0
+             );
+             INSERT INTO songs (title, file_name, hash, bytes, added_at, favorite)
+             VALUES ('Old Waltz', 'Old Waltz.mid', 'abc', 6, 100, 1);",
+        )
+        .unwrap();
+        migrate(&db).unwrap();
+        // Opening again changes nothing.
+        migrate(&db).unwrap();
+        let lib = SongLibrary { db: Mutex::new(db), dir: dir.join("songs"), pending: dir.join("pending") };
+
+        let song = lib.record(1).unwrap();
+        assert_eq!(song.title, "Old Waltz");
+        assert!(song.favorite);
+        assert_eq!((song.project_id, song.project_name), (None, None), "every existing song starts in no project");
+        assert!(lib.projects().unwrap().is_empty());
+
+        // And the new columns work on it.
+        let project = lib.create_project("Waltzes").unwrap();
+        let moved = lib.set_project(1, Some(project.id)).unwrap();
+        assert_eq!(moved.project_name.as_deref(), Some("Waltzes"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn projects_are_created_renamed_and_deleted_without_losing_songs() {
+        let dir = std::env::temp_dir().join(format!("otomo-songs-proj-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let lib = library(&dir);
+        let title = lib.import(b"MThd-t", "Title.mid", None).unwrap();
+        let battle = lib.import(b"MThd-b", "Battle.mid", None).unwrap();
+        let other = lib.import(b"MThd-o", "Other.mid", None).unwrap();
+
+        // Names are trimmed, never empty, and a taken one gets a number.
+        let rpg = lib.create_project("  Quest  ").unwrap();
+        assert_eq!(rpg.name, "Quest");
+        assert_eq!(lib.create_project("quest").unwrap().name, "quest 2", "names are unique ignoring case");
+        assert!(lib.create_project("   ").is_err());
+
+        // Moving in and out.
+        let rec = lib.set_project(title.id, Some(rpg.id)).unwrap();
+        assert_eq!((rec.project_id, rec.project_name.as_deref()), (Some(rpg.id), Some("Quest")));
+        lib.set_project(battle.id, Some(rpg.id)).unwrap();
+        assert!(lib.set_project(other.id, Some(9999)).is_err(), "no such project");
+        assert_eq!(lib.record(other.id).unwrap().project_id, None);
+        let out = lib.set_project(battle.id, None).unwrap();
+        assert_eq!(out.project_id, None);
+        lib.set_project(battle.id, Some(rpg.id)).unwrap();
+
+        // Renaming shows on the songs; a name in use is refused.
+        lib.rename_project(rpg.id, "Dragon Quest-ish").unwrap();
+        assert_eq!(lib.record(title.id).unwrap().project_name.as_deref(), Some("Dragon Quest-ish"));
+        assert!(lib.rename_project(rpg.id, "QUEST 2").is_err());
+        assert!(lib.rename_project(rpg.id, " ").is_err());
+        assert!(lib.rename_project(9999, "Nope").is_err());
+        let names: Vec<_> = lib.projects().unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["Dragon Quest-ish", "quest 2"]);
+
+        // Deleting the project keeps its songs, unassigned.
+        lib.delete_project(rpg.id).unwrap();
+        assert_eq!(lib.projects().unwrap().len(), 1);
+        for id in [title.id, battle.id] {
+            let rec = lib.record(id).unwrap();
+            assert_eq!((rec.project_id, rec.project_name), (None, None));
+            assert!(lib.read(id).is_ok());
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

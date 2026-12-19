@@ -71,6 +71,13 @@ export const en = {
     showInFinder: "Show in Finder",
     exportScore: "Export…",
     remove: "Remove from Library",
+    projects: "Projects",
+    newProject: "New Project…",
+    untitledProject: "Untitled Project",
+    moveToProject: "Move to Project",
+    removeFromProject: "Remove from Project",
+    deleteProject: "Delete Project",
+    projectEmpty: "No songs yet",
   },
 
   settings: {

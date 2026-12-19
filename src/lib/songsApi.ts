@@ -22,6 +22,17 @@ export interface SongRecord {
   canUndo: boolean;
   /** A version was undone and can be put back (⌘⇧Z). */
   canRedo: boolean;
+  /** The project it belongs to, if any. */
+  projectId: number | null;
+  projectName: string | null;
+}
+
+/** A named set of songs that belong together (a game's soundtrack, a film's cues). */
+export interface ProjectRecord {
+  id: number;
+  name: string;
+  /** Unix seconds. */
+  createdAt: number;
 }
 
 /** An edit the MCP server staged, waiting for approval. */
@@ -64,6 +75,23 @@ export const setSongFavorite = (id: number, favorite: boolean) =>
 
 export const removeSong = (id: number) =>
   invoke<void>("songs_remove", { id });
+
+export const listProjects = () => invoke<ProjectRecord[]>("projects_list");
+
+/** A name already in use gets a number ("Film 2"). */
+export const createProject = (name: string) =>
+  invoke<ProjectRecord>("projects_create", { name });
+
+export const renameProject = (id: number, name: string) =>
+  invoke<void>("projects_rename", { id, name });
+
+/** Its songs stay in the library, in no project. */
+export const deleteProject = (id: number) =>
+  invoke<void>("projects_delete", { id });
+
+/** `project: null` takes the song out of the one it is in. */
+export const setSongProject = (id: number, project: number | null) =>
+  invoke<SongRecord>("songs_set_project", { id, project });
 
 export const listPendingEdits = () => invoke<PendingEdit[]>("songs_pending");
 

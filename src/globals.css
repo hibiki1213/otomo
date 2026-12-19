@@ -401,6 +401,110 @@ button:focus-visible,
 
 
 
+/* ---------- Projects ----------
+   A heading per project that folds its songs away; the songs sit a step in. */
+.sidebar-head-row {
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-head-row .sidebar-head {
+  flex: 1;
+}
+
+/* "New project", shown while the pointer is over the heading. */
+.sidebar-head-add {
+  width: 20px;
+  height: 20px;
+  margin: 6px 6px 0 0;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  opacity: 0;
+}
+
+.sidebar-head-row:hover .sidebar-head-add,
+.sidebar-head-add:focus-visible {
+  opacity: 1;
+}
+
+.sidebar-head-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.project-item {
+  position: relative;
+}
+
+.project-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.project-row:hover {
+  background: var(--hover);
+}
+
+.project-chevron {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform 0.12s ease;
+}
+
+.project-row[aria-expanded="true"] .project-chevron {
+  transform: rotate(90deg);
+}
+
+.project-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-count {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-item:hover .song-more {
+  display: flex;
+}
+
+.project-item:hover .project-count {
+  visibility: hidden;
+}
+
+.project-songs {
+  margin-left: 10px;
+}
+
+.project-empty {
+  font-size: 11px;
+  color: var(--text-faint);
+  padding: 2px 8px 6px 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-chevron {
+    transition: none;
+  }
+}
+
 .song-rename {
   font: inherit;
   font-size: 12.5px;
@@ -664,6 +768,22 @@ button:focus-visible,
 .context-menu button.danger:hover {
   background: var(--danger);
   color: #fff;
+}
+
+/* "Move to Project" opens its own list; the project a song is in is ticked. */
+.context-menu button.submenu::after,
+.context-menu button[aria-checked="true"]::after {
+  float: right;
+  margin-left: 16px;
+  opacity: 0.7;
+}
+
+.context-menu button.submenu::after {
+  content: "›";
+}
+
+.context-menu button[aria-checked="true"]::after {
+  content: "✓";
 }
 
 .context-sep {
