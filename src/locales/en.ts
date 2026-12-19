@@ -415,6 +415,16 @@ export const en = {
     effortUnavailable: "Haiku has no effort setting",
     stop: "Stop",
     send: "Send",
+    effortName: "Effort",
+    effortHeading: "How hard to think",
+    effortLevels: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Record<
+      "low" | "medium" | "high" | "xhigh" | "max",
+      string
+    >,
+    failedTitle: "Couldn't answer",
+    loginExpiredTitle: "Your Claude sign-in had expired",
+    errorDetail: "Details",
+    dismiss: "Dismiss",
     rangeIn: (title: string) => `Range in "${title}"`,
     removeRange: "Remove this range",
     writing: "Writing",

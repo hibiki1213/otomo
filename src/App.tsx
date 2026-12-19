@@ -368,7 +368,7 @@ export default function App() {
               )}
               {/* The review lives in the chat; while that is out of sight, one
                   line of it stays over the song. */}
-              {!(chatOpen && panelTab === "chat") &&
+              {(home || !(chatOpen && panelTab === "chat")) &&
                 library.pending.map((edit) => (
                   <ReviewBar
                     key={edit.songId}

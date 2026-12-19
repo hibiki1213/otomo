@@ -43,14 +43,6 @@ const MODELS: { value: string | null; label: string | null }[] = [
   { value: "haiku", label: "Haiku" },
 ];
 
-const EFFORT_LABEL: Record<Effort, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "XHigh",
-  max: "Max",
-};
-
 /** Haiku has no effort control; the backend leaves the flag off for it. */
 const takesEffort = (model: string | null) => !model?.includes("haiku");
 
@@ -497,9 +489,14 @@ export default function ChatPanel({
   const composer = (where: "panel" | "home") => (
     <div className={`chat-compose${where === "home" ? " is-home" : ""}`}>
       {error && (
-        <p className="chat-error" onClick={() => setError(null)}>
-          {error}
-        </p>
+        <div className="chat-error-card is-inline" role="alert">
+          <span className="chat-error-text">{error}</span>
+          <button className="chat-error-close" onClick={() => setError(null)} aria-label={t.chat.dismiss} title={t.chat.dismiss}>
+            <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
+              <path d="M2 2l6 6M8 2l-6 6" />
+            </svg>
+          </button>
+        </div>
       )}
       {attachments.length > 0 && (
         <div className="chat-attachments">
@@ -560,62 +557,49 @@ export default function ChatPanel({
       />
       <div className="chat-compose-foot">
         <span className="chat-hint">{t.chat.sendHint}</span>
-        <label className="chat-model" title={t.chat.modelTitle}>
-          <span className="chat-model-badge">
-            {model == null
-              ? t.chat.auto
-              : (MODELS.find((m) => m.value === model)?.label ?? modelName(model))}
-          </span>
-          <select
-            value={model ?? ""}
-            onChange={(e) => void chooseModel(e.target.value || null)}
-            aria-label={t.chat.model}
-          >
-            {MODELS.map((m) => (
-              <option key={m.value ?? ""} value={m.value ?? ""}>
-                {m.label ?? t.chat.auto}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label
-          className={`chat-model${effortOn ? "" : " is-off"}`}
-          title={
-            effortOn ? t.chat.effortTitle : t.chat.effortUnavailable
-          }
-        >
-          <span className="chat-model-badge">
-            <span className="chat-model-key">effort</span>
-            {effortOn ? (effort ? EFFORT_LABEL[effort] : t.chat.auto) : "—"}
-          </span>
-          <select
-            value={effort ?? ""}
-            disabled={!effortOn}
-            onChange={(e) => void chooseEffort(EFFORTS.find((l) => l === e.target.value) ?? null)}
-            aria-label="effort"
-          >
-            <option value="">{t.chat.auto}</option>
-            {EFFORTS.map((l) => (
-              <option key={l} value={l}>
-                {EFFORT_LABEL[l]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ChipMenu
+          title={t.chat.modelTitle}
+          label={t.chat.model}
+          value={model}
+          options={MODELS.map((m) => ({ value: m.value, label: m.label ?? t.chat.auto }))}
+          display={model == null ? t.chat.auto : (MODELS.find((m) => m.value === model)?.label ?? modelName(model))}
+          onChange={(v) => void chooseModel(v)}
+        />
+        <ChipMenu
+          title={effortOn ? t.chat.effortTitle : t.chat.effortUnavailable}
+          label={t.chat.effortHeading}
+          keyLabel={t.chat.effortName}
+          disabled={!effortOn}
+          value={effort}
+          options={[
+            { value: null, label: t.chat.auto },
+            ...EFFORTS.map((l) => ({ value: l, label: t.chat.effortLevels[l] })),
+          ]}
+          display={effortOn ? (effort ? t.chat.effortLevels[effort] : t.chat.auto) : "—"}
+          onChange={(v) => void chooseEffort(EFFORTS.find((l) => l === v) ?? null)}
+        />
         {busy ? (
           <button
-            className="chat-btn"
+            className="chat-send is-stop"
             onClick={() => activeId != null && void stopChat(activeId)}
+            aria-label={t.chat.stop}
+            title={t.chat.stop}
           >
-            {t.chat.stop}
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+              <rect width="10" height="10" rx="2" fill="currentColor" />
+            </svg>
           </button>
         ) : (
           <button
-            className="chat-btn is-primary"
+            className="chat-send"
             disabled={(!draft.trim() && attachments.length === 0) || !!status?.blocked}
             onClick={() => void send()}
+            aria-label={t.chat.send}
+            title={t.chat.send}
           >
-            {t.chat.send}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
+            </svg>
           </button>
         )}
       </div>
@@ -825,14 +809,16 @@ export default function ChatPanel({
                         key={m.id > 0 ? m.id : `live-${i}`}
                         message={m}
                         streaming={m.id === -1 && m.role === "assistant"}
+                        action={
+                          loginFailed && m === lastShown ? (
+                            <LoginPrompt
+                              key={lastShown.id}
+                              onRetry={lastQuestion && !busy ? () => void send(lastQuestion, false) : null}
+                            />
+                          ) : null
+                        }
                       />
                     ))}
-                    {loginFailed && (
-                      <LoginPrompt
-                        key={lastShown.id}
-                        onRetry={lastQuestion && !busy ? () => void send(lastQuestion, false) : null}
-                      />
-                    )}
                   </div>
                 )}
               </div>
@@ -1016,7 +1002,16 @@ function group(parts: Part[]): (Part | ToolPart[])[] {
   return out;
 }
 
-function MessageView({ message, streaming }: { message: Message; streaming: boolean }) {
+function MessageView({
+  message,
+  streaming,
+  action = null,
+}: {
+  message: Message;
+  streaming: boolean;
+  /** What to do about a failed answer, shown in its card (signing in again). */
+  action?: React.ReactNode;
+}) {
   const { t } = useI18n();
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
@@ -1050,8 +1045,8 @@ function MessageView({ message, streaming }: { message: Message; streaming: bool
       : t.chat.thinking;
   const meta = [
     message.model ? modelName(message.model) : null,
-    message.effort ? `effort ${EFFORT_LABEL[message.effort]}` : null,
-    message.durationMs != null ? t.chat.seconds(Math.round(message.durationMs / 1000)) : null,
+    message.effort ? `${t.chat.effortName} ${t.chat.effortLevels[message.effort]}` : null,
+    message.durationMs != null && !(message.error && message.durationMs < 1000) ? t.chat.seconds(Math.round(message.durationMs / 1000)) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1076,7 +1071,22 @@ function MessageView({ message, streaming }: { message: Message; streaming: bool
           {working}
         </div>
       )}
-      {message.error && <div className="chat-a is-error">{message.error}</div>}
+      {message.error && (
+        <div className="chat-error-card" role="alert">
+          <div className="chat-error-head">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5v5M12 16.2v.3" />
+            </svg>
+            <span>{isLoginError(message.error) ? t.chat.loginExpiredTitle : t.chat.failedTitle}</span>
+          </div>
+          <details className="chat-error-detail">
+            <summary>{t.chat.errorDetail}</summary>
+            <p>{message.error}</p>
+          </details>
+          {action}
+        </div>
+      )}
       {message.stopped && <div className="chat-meta">{t.chat.stopped}</div>}
       {!streaming && meta && <div className="chat-meta">{meta}</div>}
     </div>
@@ -1159,5 +1169,95 @@ function CheckIcon() {
     <svg width="11" height="11" viewBox="0 0 24 24" {...stroke} strokeWidth={2.4} aria-hidden>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
     </svg>
+  );
+}
+
+/**
+ * A chip that opens its choices upward, as Cap's composer does, with a
+ * check by the current one: the model and effort pickers.
+ */
+function ChipMenu<V extends string | null>({
+  title,
+  label,
+  keyLabel,
+  value,
+  display,
+  options,
+  disabled = false,
+  onChange,
+}: {
+  title: string;
+  /** The menu's heading. */
+  label: string;
+  /** A muted word before the value, saying what the chip sets. */
+  keyLabel?: string;
+  value: V;
+  display: string;
+  options: { value: V; label: string }[];
+  disabled?: boolean;
+  onChange: (value: V) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  return (
+    <div className="chip-menu" ref={ref}>
+      <button
+        className={`chat-chip-btn${open ? " open" : ""}`}
+        title={title}
+        aria-label={`${label}: ${display}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {keyLabel && <span className="chat-chip-key">{keyLabel}</span>}
+        {display}
+        <svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M2.5 6.5 5 4l2.5 2.5" />
+        </svg>
+      </button>
+      {open && (
+        <div className="chip-pop" role="listbox" aria-label={label}>
+          <div className="chip-pop-head">{label}</div>
+          {options.map((o) => (
+            <button
+              key={o.value ?? ""}
+              role="option"
+              aria-selected={o.value === value}
+              className={o.value === value ? "on" : ""}
+              onClick={() => {
+                setOpen(false);
+                if (o.value !== value) onChange(o.value);
+              }}
+            >
+              <span>{o.label}</span>
+              {o.value === value && (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 12.5 10 17.5 19 7" />
+                </svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
