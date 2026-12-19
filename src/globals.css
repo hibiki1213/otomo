@@ -170,6 +170,8 @@ button:focus-visible,
   border: 1px solid var(--border);
   background: var(--panel);
   box-shadow: var(--card-shadow);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Room for the traffic lights and the toggle; also drags the window. The
