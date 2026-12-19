@@ -341,6 +341,10 @@ fn claude_command(claude: &Path) -> Command {
 /// English like everything else Claude reads; the reply follows the person.
 fn system_prompt() -> String {
     let ui = if crate::i18n::english() { "English" } else { "Japanese" };
+    // The button as the user sees it, so a reply in Japanese doesn't tell them
+    // to press an "Apply" that isn't on screen.
+    let apply = crate::i18n::pick("「適用」", "Apply");
+    let preview = crate::i18n::pick("「試聴」", "Preview");
     format!(
         "You are the assistant built into Otomo, an app for composing and playing MIDI. \
 The user is talking to you from the app's right-hand panel, with the song and its piano roll on screen.\n\n\
@@ -354,8 +358,8 @@ Say in your reply where you got it.\n\
 - If only a PDF or image score exists, view its pages with download and transcribe them. Say which passages you were unsure of reading.\n\
 - If none of those turn up, look up the key, time signature, tempo, form and melody with WebFetch before writing. \
 If any part still relied on memory, say so.\n\
-- Edits are not saved right away. They appear in the app as pending edits; they are kept once the user has previewed them and pressed Apply. \
-After editing, say in a sentence what you changed.\n\
+- Edits are not saved right away. They appear in the app as pending edits; they are kept once the user has previewed them ({preview}) and pressed {apply}. \
+Name those buttons exactly so when you mention them. After editing, say in a sentence what you changed.\n\
 - When you want the user to hear something, play it with play (ranges and looping work too).\n\
 - Each message starts with [App state]. \"This song\" and \"the current song\" mean the song named there.\n\
 - A message may carry [Selection N]: a time × pitch range the user drew on the piano roll. \

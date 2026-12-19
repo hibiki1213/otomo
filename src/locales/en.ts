@@ -40,8 +40,10 @@ export const en = {
     fileFilter: "MIDI / MusicXML",
   },
 
-  pending: {
-    title: "Claude made edits",
+  review: {
+    label: "Claude's edits",
+    changes: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
+    more: (n: number) => `and ${n} more`,
   },
 
   sidebar: {
@@ -403,7 +405,6 @@ export const en = {
     unavailable: "Unavailable",
     emptyTitle: "Talk about your music",
     emptyDesc: "Describe a song you want, or what to change. Edits aren't kept until you press Apply.",
-    pending: (n: number) => `Pending edits · ${n}`,
     placeholderSelection: "Say what to do with the selection",
     placeholderSong: (title: string) => `Ask about "${title}"`,
     placeholderNew: "Describe the song you want",

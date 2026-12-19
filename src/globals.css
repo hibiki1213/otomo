@@ -689,68 +689,150 @@ button:focus-visible,
   color: var(--text);
 }
 
-/* ---------- Pending edit (MCP) ---------- */
-.pending-bar {
+/* ---------- Review bar ----------
+   Claude's waiting edits: how many, what they were, then Preview on the
+   left and Discard / Apply on the right, as Cap's chat review bar. A card
+   with an accent edge, in the chat above the composer; one line of it over
+   the song while the chat is out of sight. */
+.review {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-tile);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, var(--border));
+  animation: panel-in var(--dur) var(--ease);
 }
 
-.pending-text {
-  flex: 1;
+.review-text {
   min-width: 0;
-  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.pending-text strong {
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.review-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+.review-title {
+  flex: none;
   font-size: 12.5px;
   font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
-.pending-text ul {
-  margin-top: 2px;
-  list-style: none;
-  color: var(--text-dim);
-}
-
-.pending-text li {
+.review-song {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.55;
 }
 
-.pending-actions {
+.review-lines {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 15px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.review-lines li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-more {
+  color: var(--text-faint);
+}
+
+.review-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.review-spacer {
+  flex: 1;
+}
+
+.review .btn-primary {
+  margin-left: 0;
+}
+
+/* Over the song: one line, the buttons on the right. */
+.review.compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  margin: 0 var(--gutter) var(--gutter);
+  padding: 8px 8px 8px 14px;
+}
+
+.review.compact .review-text {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.review.compact .review-head {
   flex: none;
+  max-width: 50%;
+}
+
+.review.compact .review-lines {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0;
+}
+
+.review.compact .review-spacer {
+  display: none;
 }
 
 .btn-quiet {
-  font-size: 12px;
-  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
   border-radius: var(--radius-btn);
   color: var(--text);
-  background: var(--panel-3);
+  background: var(--control);
   border: 1px solid var(--border);
+  transition: background var(--dur) var(--ease);
 }
 
 .btn-quiet:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--control-hover);
 }
 
 .btn-quiet:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.pending-actions .btn-filled {
-  padding: 5px 14px;
-  font-size: 12px;
 }
 
 /* ---------- Card / panels ---------- */
@@ -3676,44 +3758,14 @@ body.resizing {
   cursor: default;
 }
 
-/* Waiting edits, pinned above the composer. */
-.chat-pending {
+/* Waiting edits, pinned above the composer: the review bar. */
+.chat-review {
   flex: none;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 0;
   border-top: 1px solid var(--border);
-}
-
-.chat-pending-row {
-  display: flex;
-  align-items: center;
-  gap: var(--c-space-1);
-  padding: var(--c-space-2) var(--c-space-3) var(--c-space-2) var(--c-space-4);
-}
-
-.chat-pending-row + .chat-pending-row {
-  border-top: 1px solid var(--border);
-}
-
-.chat-pending-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.chat-pending-title {
-  font-size: var(--c-text-xs);
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.chat-pending-song {
-  font-size: var(--c-text-sm);
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Composer. */

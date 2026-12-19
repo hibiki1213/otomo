@@ -35,8 +35,10 @@ export const ja: Messages = {
     fileFilter: "MIDI・MusicXML",
   },
 
-  pending: {
-    title: "Claude が編集しました",
+  review: {
+    label: "Claude の編集",
+    changes: (n) => `${n} 件の変更`,
+    more: (n) => `ほか ${n} 件`,
   },
 
   sidebar: {
@@ -388,7 +390,6 @@ export const ja: Messages = {
     unavailable: "使えません",
     emptyTitle: "曲について話す",
     emptyDesc: "作りたい曲や、直したいところを書いてください。編集は「適用」を押すまで保存されません。",
-    pending: (n) => `未適用の編集 · ${n}`,
     placeholderSelection: "選んだ範囲をどうしたいか書く",
     placeholderSong: (title) => `「${title}」について頼む`,
     placeholderNew: "作りたい曲を書く",

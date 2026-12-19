@@ -3,7 +3,7 @@ import ChatPanel, { type PanelTab } from "@/components/ChatPanel";
 import ExportDialog, { type ExportTarget } from "@/components/ExportDialog";
 import Home from "@/components/Home";
 import PanelToggle from "@/components/PanelToggle";
-import PendingBar from "@/components/PendingBar";
+import ReviewBar from "@/components/ReviewBar";
 import Player from "@/components/Player";
 import SettingsDialog from "@/components/SettingsDialog";
 import Sidebar from "@/components/Sidebar";
@@ -366,14 +366,18 @@ export default function App() {
                   {library.error}
                 </div>
               )}
-              {library.pending.map((edit) => (
-                <PendingBar
-                  key={edit.songId}
-                  edit={edit}
-                  library={library}
-                  previewing={library.source?.staged === true && library.source.id === edit.songId}
-                />
-              ))}
+              {/* The review lives in the chat; while that is out of sight, one
+                  line of it stays over the song. */}
+              {!(chatOpen && panelTab === "chat") &&
+                library.pending.map((edit) => (
+                  <ReviewBar
+                    key={edit.songId}
+                    compact
+                    edit={edit}
+                    library={library}
+                    previewing={library.source?.staged === true && library.source.id === edit.songId}
+                  />
+                ))}
             </>
           }
           onLoaded={library.onLoaded}

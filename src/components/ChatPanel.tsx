@@ -1,3 +1,4 @@
+import ReviewBar from "@/components/ReviewBar";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ChatMarkdown from "@/components/ChatMarkdown";
@@ -838,35 +839,15 @@ export default function ChatPanel({
             )}
 
             {library.pending.length > 0 && !historyOpen && (
-              <div className="chat-pending">
-                {library.pending.map((edit) => {
-                  const previewing =
-                    library.source?.staged === true && library.source.id === edit.songId;
-                  return (
-                    <div key={edit.songId} className="chat-pending-row">
-                      <div className="chat-pending-text">
-                        <span className="chat-pending-title">{t.chat.pending(edit.changes.length)}</span>
-                        <span className="chat-pending-song">{edit.title}</span>
-                      </div>
-                      <button
-                        className="chat-link"
-                        disabled={previewing}
-                        onClick={() => void library.previewPending(edit.songId)}
-                      >
-                        {previewing ? t.common.previewing : t.common.preview}
-                      </button>
-                      <button className="chat-link" onClick={() => void library.discardEdit(edit.songId)}>
-                        {t.common.discard}
-                      </button>
-                      <button
-                        className="chat-btn is-primary"
-                        onClick={() => void library.applyEdit(edit.songId)}
-                      >
-                        {t.common.apply}
-                      </button>
-                    </div>
-                  );
-                })}
+              <div className="chat-review">
+                {library.pending.map((edit) => (
+                  <ReviewBar
+                    key={edit.songId}
+                    edit={edit}
+                    library={library}
+                    previewing={library.source?.staged === true && library.source.id === edit.songId}
+                  />
+                ))}
               </div>
             )}
 
