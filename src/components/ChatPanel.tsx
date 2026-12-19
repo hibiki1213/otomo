@@ -578,7 +578,11 @@ export default function ChatPanel({
       />
       <div className="chat-compose-foot">
         <span className="chat-hint">{t.chat.sendHint}</span>
-        <BriefMenu brief={brief} onChange={(b) => void chooseBrief(b)} />
+        {/* The launch screen always starts a new conversation, so its chip sets up that one. */}
+        <BriefMenu
+          brief={where === "home" ? newBrief : brief}
+          onChange={(b) => (where === "home" ? setNewBrief(b) : void chooseBrief(b))}
+        />
         <ChipMenu
           title={t.chat.modelTitle}
           label={t.chat.model}
