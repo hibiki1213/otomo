@@ -3207,6 +3207,7 @@ dependencies = [
  "reqwest",
  "rtrb",
  "rusqlite",
+ "rusty_mp3",
  "rustysynth",
  "serde",
  "serde_json",
@@ -3980,6 +3981,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty_mp3"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7a243372e214826692ece58645da5ac310cd5f3a0b1d2b3d03ccdb9a2982873"
 
 [[package]]
 name = "rustybuzz"

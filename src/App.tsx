@@ -122,10 +122,16 @@ export default function App() {
     [paste, history, t]
   );
   const { source } = library;
-  // What is on screen is what gets exported, Claude's staged edits included.
+  // What is on screen is what gets exported, Claude's staged edits included;
+  // audio only from the song the player has open.
   const exportSong = useCallback(
     (song: { id: number; title: string }) =>
-      setExporting({ id: song.id, title: song.title, staged: source?.id === song.id && source.staged === true }),
+      setExporting({
+        id: song.id,
+        title: song.title,
+        staged: source?.id === song.id && source.staged === true,
+        loaded: source?.id === song.id,
+      }),
     [source]
   );
   // Piano-roll ranges waiting in the chat box.

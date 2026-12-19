@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { engrave, engraveSupported, type Engraved, type Paper } from "@/lib/engrave";
 import { useI18n } from "@/lib/i18n";
 import {
+  bounceAudio,
+  bounceCancel,
+  bounceProgress,
+  exportMidi,
   fileStem,
   scoreMusicXml,
   scoreTracks,
@@ -10,7 +14,10 @@ import {
   type ScoreTrack,
 } from "@/lib/scoreApi";
 
-type Format = "pdf" | "musicxml";
+/** Sheet music, the sound itself, or the notes for another app. */
+type Kind = "score" | "audio" | "midi";
+type ScoreFormat = "pdf" | "musicxml";
+type AudioFormat = "wav" | "mp3";
 type Contents = "score" | "parts";
 type PartFiles = "separate" | "combined";
 
@@ -19,13 +26,17 @@ export interface ExportTarget {
   title: string;
   /** Export Claude's staged version (what is being previewed). */
   staged: boolean;
+  /** The song the player has open: only that one can be rendered to audio. */
+  loaded: boolean;
 }
 
 const PREFS_KEY = "otomo.export";
 const PREVIEW_BARS = 24;
 
 interface Prefs {
-  format: Format;
+  kind: Kind;
+  scoreFormat: ScoreFormat;
+  audioFormat: AudioFormat;
   partFiles: PartFiles;
   paper: Paper;
 }
@@ -33,9 +44,19 @@ interface Prefs {
 function loadPrefs(): Prefs {
   // Letter where it is the norm; A4 everywhere else.
   const letter = /^en-(US|CA)|^es-(MX|US)/.test(navigator.language);
-  const fallback: Prefs = { format: "pdf", partFiles: "separate", paper: letter ? "letter" : "a4" };
+  const fallback: Prefs = {
+    kind: "score",
+    scoreFormat: "pdf",
+    audioFormat: "wav",
+    partFiles: "separate",
+    paper: letter ? "letter" : "a4",
+  };
   try {
-    return { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<Prefs>) };
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<Prefs> & { format?: ScoreFormat };
+    // Before audio and MIDI, the score format was saved as `format`.
+    if (saved.format && !saved.scoreFormat) saved.scoreFormat = saved.format;
+    delete saved.format;
+    return { ...fallback, ...saved };
   } catch {
     return fallback;
   }
@@ -50,17 +71,20 @@ function savePrefs(prefs: Prefs) {
 }
 
 /**
- * Sheet music out: the full score or one part per instrument, as PDF or
- * MusicXML. The preview is the same engraving the PDF is made from, so what
- * is shown is what is saved.
+ * A song out of the app: sheet music (the full score or one part per
+ * instrument, as PDF or MusicXML), the sound (WAV or MP3, rendered as the
+ * player plays it), or a MIDI file. The score preview is the same engraving
+ * the PDF is made from, so what is shown is what is saved.
  */
 export default function ExportDialog({ target, onClose }: { target: ExportTarget; onClose: () => void }) {
   const { t } = useI18n();
   const canEngrave = useMemo(engraveSupported, []);
   const [prefs, setPrefs] = useState<Prefs>(() => {
     const p = loadPrefs();
-    return canEngrave ? p : { ...p, format: "musicxml" };
+    return canEngrave ? p : { ...p, scoreFormat: "musicxml" };
   });
+  const kind = prefs.kind;
+  const audioBlocked = kind === "audio" && !target.loaded;
   const [contents, setContents] = useState<Contents>("score");
   // Scores are usually read at concert pitch, parts never are.
   const [transposedScore, setTransposedScore] = useState(false);
@@ -81,9 +105,9 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
     return () => window.clearInterval(id);
   }, [busy]);
   /** Moves the progress on, or stops here if Cancel was pressed. */
-  const step = (n: number, total: number, stage: Stage) => {
+  const step = (n: number, total: number, stage: Stage, fraction?: number) => {
     if (cancelRef.current) throw CANCELLED;
-    setProgress((p) => ({ n, total, stage, started: p?.started ?? Date.now() }));
+    setProgress((p) => ({ n, total, stage, fraction, started: p?.started ?? Date.now() }));
   };
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[] | null>(null);
@@ -119,7 +143,7 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
   // The preview follows the options, a moment after they settle.
   const previewRun = useRef(0);
   useEffect(() => {
-    if (!canEngrave || chosen.length === 0) {
+    if (!canEngrave || chosen.length === 0 || kind !== "score") {
       setPreview(null);
       return;
     }
@@ -150,7 +174,7 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
     }, 250);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen, contents, transposed, prefs.paper, canEngrave, target.id, target.staged]);
+  }, [chosen, contents, transposed, prefs.paper, canEngrave, target.id, target.staged, kind]);
 
   const request = (trackList: ScoreTrack[], parts: boolean) =>
     scoreMusicXml({
@@ -161,12 +185,59 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
       multiRests: parts,
     });
 
-  const run = async () => {
+  const run = () => (kind === "score" ? runScore() : runSound());
+
+  /** One file: the MIDI as it is, or the song rendered to audio. */
+  const runSound = async () => {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const ext = kind === "midi" ? "mid" : prefs.audioFormat;
+    const path = await save({
+      defaultPath: `${fileStem(target.title)}.${ext}`,
+      filters: [{ name: ext === "mid" ? "MIDI" : ext.toUpperCase(), extensions: [ext] }],
+    });
+    if (!path) return;
+
+    setError(null);
+    setSaved(null);
+    cancelRef.current = false;
+    setConfirmCancel(false);
+    const tracks = chosen.map((tr) => tr.index);
+    try {
+      if (kind === "midi") {
+        step(1, 1, "write");
+        await exportMidi({ id: target.id, staged: target.staged, tracks, path });
+      } else {
+        step(1, 1, "render", 0);
+        // Rendering runs in one call; its progress is read alongside.
+        const poll = window.setInterval(() => {
+          if (cancelRef.current) void bounceCancel();
+          void bounceProgress().then((f) => {
+            if (cancelRef.current) return;
+            setProgress((p) => p && { ...p, stage: f >= 1 ? "write" : "render", fraction: f });
+          });
+        }, 150);
+        try {
+          await bounceAudio({ path, format: prefs.audioFormat, tracks });
+        } finally {
+          window.clearInterval(poll);
+        }
+      }
+      setSaved([path]);
+    } catch (e) {
+      if (e === CANCELLED || String(e).includes("cancelled")) setError(t.exporter.cancelled);
+      else setError(t.exporter.failed(String(e)));
+    } finally {
+      setProgress(null);
+      setConfirmCancel(false);
+    }
+  };
+
+  const runScore = async () => {
     const { save, open } = await import("@tauri-apps/plugin-dialog");
     const title = fileStem(target.title);
-    const ext = prefs.format === "pdf" ? "pdf" : "musicxml";
-    const filters = [{ name: prefs.format === "pdf" ? "PDF" : "MusicXML", extensions: [ext] }];
-    const oneFile = contents === "score" || (prefs.format === "pdf" && prefs.partFiles === "combined");
+    const ext = prefs.scoreFormat === "pdf" ? "pdf" : "musicxml";
+    const filters = [{ name: prefs.scoreFormat === "pdf" ? "PDF" : "MusicXML", extensions: [ext] }];
+    const oneFile = contents === "score" || (prefs.scoreFormat === "pdf" && prefs.partFiles === "combined");
 
     let destination: string | null;
     if (oneFile) {
@@ -187,7 +258,7 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
       if (contents === "score") {
         step(1, 1, "prepare");
         const xml = await request(chosen, false);
-        if (prefs.format === "pdf") {
+        if (prefs.scoreFormat === "pdf") {
           step(1, 1, "engrave");
           const pdf = await engrave(xml, { paper: prefs.paper, kind: "score" });
           step(1, 1, "write");
@@ -222,7 +293,7 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
           names.set(base, seen + 1);
           const path = `${destination}/${seen ? `${base} ${seen + 1}` : base}.${ext}`;
           const xml = await request([tr], true);
-          if (prefs.format === "pdf") {
+          if (prefs.scoreFormat === "pdf") {
             step(n + 1, chosen.length, "engrave");
             const pdf = await engrave(xml, { paper: prefs.paper, kind: "part" });
             step(n + 1, chosen.length, "write");
@@ -265,7 +336,7 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
   return (
     <div className="modal-backdrop" onClick={() => !busy && onClose()}>
       <div
-        className="modal export-modal"
+        className={`modal export-modal${kind === "score" ? "" : " is-compact"}`}
         role="dialog"
         aria-label={t.exporter.title}
         onClick={(e) => e.stopPropagation()}
@@ -278,52 +349,88 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
           {target.staged && <p className="export-note">{t.exporter.staged}</p>}
 
           <div className="export-field">
-            <span className="export-label">{t.exporter.format}</span>
-            <div className="segmented">
-              <button
-                className={prefs.format === "pdf" ? "on" : ""}
-                disabled={!canEngrave}
-                onClick={() => update({ format: "pdf" })}
-              >
-                PDF
-              </button>
-              <button
-                className={prefs.format === "musicxml" ? "on" : ""}
-                onClick={() => update({ format: "musicxml" })}
-              >
-                MusicXML
-              </button>
+            <div className="segmented export-kinds">
+              {(["score", "audio", "midi"] as const).map((k) => (
+                <button key={k} className={kind === k ? "on" : ""} disabled={busy} onClick={() => update({ kind: k })}>
+                  {t.exporter.kinds[k]}
+                </button>
+              ))}
             </div>
-            {prefs.format === "musicxml" && <p className="export-note">{t.exporter.musicxmlHint}</p>}
-            {!canEngrave && <p className="export-note">{t.exporter.noEngraving}</p>}
           </div>
 
-          <div className="export-field">
-            <span className="export-label">{t.exporter.contents}</span>
-            <div className="segmented">
-              <button className={contents === "score" ? "on" : ""} onClick={() => setContents("score")}>
-                {t.exporter.score}
-              </button>
-              <button className={contents === "parts" ? "on" : ""} onClick={() => setContents("parts")}>
-                {t.exporter.parts}
-              </button>
+          {kind === "score" && (
+            <div className="export-field">
+              <span className="export-label">{t.exporter.format}</span>
+              <div className="segmented">
+                <button
+                  className={prefs.scoreFormat === "pdf" ? "on" : ""}
+                  disabled={!canEngrave}
+                  onClick={() => update({ scoreFormat: "pdf" })}
+                >
+                  PDF
+                </button>
+                <button
+                  className={prefs.scoreFormat === "musicxml" ? "on" : ""}
+                  onClick={() => update({ scoreFormat: "musicxml" })}
+                >
+                  MusicXML
+                </button>
+              </div>
+              {prefs.scoreFormat === "musicxml" && <p className="export-note">{t.exporter.musicxmlHint}</p>}
+              {!canEngrave && <p className="export-note">{t.exporter.noEngraving}</p>}
             </div>
-            {contents === "parts" && prefs.format === "pdf" && (
-              <div className="export-radios">
-                {(["separate", "combined"] as const).map((v) => (
-                  <label key={v}>
-                    <input
-                      type="radio"
-                      name="part-files"
-                      checked={prefs.partFiles === v}
-                      onChange={() => update({ partFiles: v })}
-                    />
-                    {v === "separate" ? t.exporter.separate : t.exporter.combined}
-                  </label>
+          )}
+
+          {kind === "audio" && (
+            <div className="export-field">
+              <span className="export-label">{t.exporter.format}</span>
+              <div className="segmented">
+                {(["wav", "mp3"] as const).map((f) => (
+                  <button
+                    key={f}
+                    className={prefs.audioFormat === f ? "on" : ""}
+                    disabled={busy}
+                    onClick={() => update({ audioFormat: f })}
+                  >
+                    {f.toUpperCase()}
+                  </button>
                 ))}
               </div>
-            )}
-          </div>
+              <p className="export-note">{t.exporter.audioHint[prefs.audioFormat]}</p>
+              {audioBlocked && <p className="export-note is-warning">{t.exporter.audioNotOpen}</p>}
+            </div>
+          )}
+
+          {kind === "midi" && <p className="export-note">{t.exporter.midiHint}</p>}
+
+          {kind === "score" && (
+            <div className="export-field">
+              <span className="export-label">{t.exporter.contents}</span>
+              <div className="segmented">
+                <button className={contents === "score" ? "on" : ""} onClick={() => setContents("score")}>
+                  {t.exporter.score}
+                </button>
+                <button className={contents === "parts" ? "on" : ""} onClick={() => setContents("parts")}>
+                  {t.exporter.parts}
+                </button>
+              </div>
+              {contents === "parts" && prefs.scoreFormat === "pdf" && (
+                <div className="export-radios">
+                  {(["separate", "combined"] as const).map((v) => (
+                    <label key={v}>
+                      <input
+                        type="radio"
+                        name="part-files"
+                        checked={prefs.partFiles === v}
+                        onChange={() => update({ partFiles: v })}
+                      />
+                      {v === "separate" ? t.exporter.separate : t.exporter.combined}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="export-field export-tracks-field">
             <div className="export-label-row">
@@ -350,23 +457,25 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
             </ul>
           </div>
 
-          <label className="modal-toggle export-transpose">
-            <input
-              type="checkbox"
-              checked={transposed}
-              onChange={(e) =>
-                contents === "parts"
-                  ? setTransposedParts(e.target.checked)
-                  : setTransposedScore(e.target.checked)
-              }
-            />
-            <span>
-              {t.exporter.transposed}
-              <span className="export-note">{t.exporter.transposedHint}</span>
-            </span>
-          </label>
+          {kind === "score" && (
+            <label className="modal-toggle export-transpose">
+              <input
+                type="checkbox"
+                checked={transposed}
+                onChange={(e) =>
+                  contents === "parts"
+                    ? setTransposedParts(e.target.checked)
+                    : setTransposedScore(e.target.checked)
+                }
+              />
+              <span>
+                {t.exporter.transposed}
+                <span className="export-note">{t.exporter.transposedHint}</span>
+              </span>
+            </label>
+          )}
 
-          {prefs.format === "pdf" && (
+          {kind === "score" && prefs.scoreFormat === "pdf" && (
             <div className="export-field">
               <span className="export-label">{t.exporter.paper}</span>
               <div className="segmented">
@@ -392,7 +501,15 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
           {progress ? (
             <ExportProgress
               progress={progress}
-              pdf={prefs.format === "pdf"}
+              stages={
+                kind === "audio"
+                  ? ["render", "write"]
+                  : kind === "midi"
+                    ? ["write"]
+                    : prefs.scoreFormat === "pdf"
+                      ? ["prepare", "engrave", "write"]
+                      : ["prepare", "write"]
+              }
               confirming={confirmCancel}
               onCancel={() => {
                 if (confirmCancel) cancelRef.current = true;
@@ -407,7 +524,7 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
               </button>
               <button
                 className="btn-primary"
-                disabled={chosen.length === 0 || !tracks}
+                disabled={chosen.length === 0 || !tracks || audioBlocked}
                 onClick={() => void run()}
               >
                 {t.exporter.export}
@@ -416,19 +533,21 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
           )}
         </div>
 
-        <div className="export-preview">
-          <div className="export-preview-head">
-            <span>{t.exporter.preview}</span>
-            {preview?.label && <span className="export-preview-label">{preview.label}</span>}
-            {preview && <span className="export-preview-count">{t.exporter.openingOnly}</span>}
-            {previewBusy && <span className="export-preview-busy">{t.exporter.engraving}</span>}
+        {kind === "score" && (
+          <div className="export-preview">
+            <div className="export-preview-head">
+              <span>{t.exporter.preview}</span>
+              {preview?.label && <span className="export-preview-label">{preview.label}</span>}
+              {preview && <span className="export-preview-count">{t.exporter.openingOnly}</span>}
+              {previewBusy && <span className="export-preview-busy">{t.exporter.engraving}</span>}
+            </div>
+            <div className={`export-pages${previewBusy ? " is-stale" : ""}`}>
+              {chosen.length === 0 && <p className="export-empty">{t.exporter.nothingSelected}</p>}
+              {!canEngrave && <p className="export-empty">{t.exporter.noEngraving}</p>}
+              {preview?.pages.map((svg, i) => <PageImage key={i} svg={svg} paper={prefs.paper} />)}
+            </div>
           </div>
-          <div className={`export-pages${previewBusy ? " is-stale" : ""}`}>
-            {chosen.length === 0 && <p className="export-empty">{t.exporter.nothingSelected}</p>}
-            {!canEngrave && <p className="export-empty">{t.exporter.noEngraving}</p>}
-            {preview?.pages.map((svg, i) => <PageImage key={i} svg={svg} paper={prefs.paper} />)}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -441,19 +560,21 @@ function PageImage({ svg, paper }: { svg: string; paper: Paper }) {
   return <img className={`export-page is-${paper}`} src={url} alt="" />;
 }
 
-type Stage = "prepare" | "engrave" | "write";
+type Stage = "prepare" | "engrave" | "render" | "write";
 interface Progress {
   /** Which file (or part) of how many. */
   n: number;
   total: number;
   stage: Stage;
+  /** Measured progress, when the work reports it (audio rendering). */
+  fraction?: number;
   started: number;
 }
 
 /** Thrown between steps when Cancel was confirmed. */
 const CANCELLED = new Error("cancelled");
 
-const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, write: 0.85 };
+const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, render: 0, write: 0.85 };
 
 /**
  * An export under way: a ring that fills as parts are done, the stage in
@@ -462,24 +583,23 @@ const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, write: 0
  */
 function ExportProgress({
   progress,
-  pdf,
+  stages,
   confirming,
   onCancel,
   onKeepGoing,
 }: {
   progress: Progress;
-  pdf: boolean;
+  stages: Stage[];
   confirming: boolean;
   onCancel: () => void;
   onKeepGoing: () => void;
 }) {
   const { t } = useI18n();
   const { n, total, stage, started } = progress;
-  const fraction = Math.min(1, (n - 1 + STAGE_SHARE[stage]) / total);
+  const fraction = Math.min(1, progress.fraction ?? (n - 1 + STAGE_SHARE[stage]) / total);
   const r = 15;
   const c = 2 * Math.PI * r;
   const seconds = Math.max(0, Math.round((Date.now() - started) / 1000));
-  const stages: Stage[] = pdf ? ["prepare", "engrave", "write"] : ["prepare", "write"];
   return (
     <div className="export-progress" role="status" aria-live="polite">
       <svg className="export-ring" width="40" height="40" viewBox="0 0 40 40" aria-hidden>

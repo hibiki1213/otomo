@@ -13,6 +13,7 @@
 //! track indices match the UI exactly. Holding the song here is also the
 //! foundation for editing it from outside the UI later (MCP).
 
+pub mod bounce;
 pub mod player;
 pub mod song;
 #[cfg(test)]
@@ -76,6 +77,8 @@ pub enum Command {
     Program(usize, u8),
     SetSource(usize, Source),
     SetScene(Box<Scene>),
+    /// Render the song to memory (see `bounce`).
+    Bounce(Box<bounce::Job>),
 }
 
 /// Status published by the render thread and the device callback.
@@ -94,6 +97,9 @@ pub struct Shared {
     stats: Stats,
     /// Latest two-second summary, for the UI.
     last_stats: Mutex<StatsSnapshot>,
+    /// An audio export's progress (×10000) and its Cancel.
+    bounce_progress: AtomicU32,
+    bounce_cancel: AtomicBool,
 }
 
 impl Shared {
@@ -292,6 +298,7 @@ impl Renderer {
                 let old = self.spatial.set_scene(scene);
                 self.discard(old);
             }
+            Command::Bounce(job) => self.bounce(*job),
         }
         self.publish();
     }

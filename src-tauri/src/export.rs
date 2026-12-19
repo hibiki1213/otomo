@@ -121,3 +121,62 @@ pub async fn export_write_text(path: String, contents: String) -> Result<(), Str
         .await
         .map_err(|e| tr!("{path} に保存できませんでした: {e}", "Couldn't save {path}: {e}"))
 }
+
+/// Save the song as a Standard MIDI File. With every track chosen the file
+/// goes out byte for byte as the library holds it; with some, it is rewritten
+/// with just those (the tempo map always comes along).
+#[tauri::command]
+pub async fn export_midi(
+    library: State<'_, SongLibrary>,
+    id: i64,
+    staged: bool,
+    tracks: Vec<usize>,
+    path: String,
+) -> Result<(), String> {
+    let (_, bytes) = library.source(id, staged)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || midi_with_tracks(bytes, &tracks))
+        .await
+        .map_err(|e| e.to_string())??;
+    tokio::fs::write(&path, bytes)
+        .await
+        .map_err(|e| tr!("{path} に保存できませんでした: {e}", "Couldn't save {path}: {e}"))
+}
+
+/// The file as it is when every track is chosen in order; otherwise rewritten
+/// with only the chosen ones.
+fn midi_with_tracks(bytes: Vec<u8>, tracks: &[usize]) -> Result<Vec<u8>, String> {
+    let mut score = otomo_score::Score::parse(&bytes)?;
+    if tracks.len() == score.tracks.len() && tracks.iter().enumerate().all(|(i, t)| i == *t) {
+        return Ok(bytes);
+    }
+    let keep: Vec<_> = tracks.iter().filter_map(|&i| score.tracks.get(i).cloned()).collect();
+    if keep.is_empty() {
+        return Err(tr!("楽器を1つ以上選んでください", "Choose at least one instrument"));
+    }
+    score.tracks = keep;
+    score.to_smf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::midi_with_tracks;
+
+    /// Against a real file: set `OTOMO_MIDI` to a .mid with two or more tracks.
+    #[test]
+    fn midi_keeps_all_or_only_chosen_tracks() {
+        let Ok(path) = std::env::var("OTOMO_MIDI") else { return };
+        let bytes = std::fs::read(path).unwrap();
+        let score = otomo_score::Score::parse(&bytes).unwrap();
+        let n = score.tracks.len();
+        assert!(n >= 2);
+        let all: Vec<usize> = (0..n).collect();
+        assert_eq!(midi_with_tracks(bytes.clone(), &all).unwrap(), bytes);
+
+        let one = midi_with_tracks(bytes.clone(), &[n - 1]).unwrap();
+        let out = otomo_score::Score::parse(&one).unwrap();
+        assert_eq!(out.tracks.len(), 1);
+        assert_eq!(out.tracks[0].notes.len(), score.tracks[n - 1].notes.len());
+        assert_eq!(out.tempos.len(), score.tempos.len());
+        assert!(midi_with_tracks(bytes, &[]).is_err());
+    }
+}

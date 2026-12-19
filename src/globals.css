@@ -4269,6 +4269,30 @@ body.resizing {
   color: var(--text-faint);
 }
 
+.export-note.is-warning {
+  color: var(--text-dim);
+}
+
+/* Audio and MIDI have nothing to preview: the options alone. */
+.export-modal.is-compact {
+  width: min(340px, 100%);
+  height: auto;
+  max-height: min(760px, 100%);
+  grid-template-columns: 1fr;
+}
+
+.export-modal.is-compact .export-options {
+  border-right: 0;
+}
+
+.export-kinds {
+  align-self: stretch;
+}
+
+.export-kinds button {
+  flex: 1;
+}
+
 .export-radios {
   display: flex;
   flex-direction: column;

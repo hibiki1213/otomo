@@ -838,3 +838,39 @@ fn render_thread_and_ring_buffer() {
     drop(tx);
     thread.join().unwrap();
 }
+
+/// Audio export: the whole song plus its tail, at once, then playback left
+/// where it was — and a track left out stays out of the file only.
+#[test]
+fn bounce_renders_whole_song_and_restores_playback() {
+    let Some((mut r, _t)) = renderer(SpatialConfig::default()) else { return };
+    let song = test_song();
+    r.handle(Command::LoadSong(Box::new(load_song(&song, SR))));
+    r.handle(Command::Mute(1, true));
+    r.handle(Command::Seek(SR as u64));
+
+    let bounce = |r: &mut Renderer, include: Option<Vec<bool>>| {
+        let (tx, rx) = channel();
+        r.handle(Command::Bounce(Box::new(bounce::Job::new(include, tx))));
+        rx.recv().unwrap().unwrap()
+    };
+    let all = bounce(&mut r, Some(vec![true, true, true]));
+    let seconds = all.len() as f64 / 2.0 / f64::from(SR);
+    assert!(seconds > song.duration && seconds < song.duration + 13.0, "{seconds} s");
+    assert!(rms(&all) > 1e-3);
+
+    // Playback is back: paused where the listener was (one second, less the
+    // limiter's look-ahead block), drums still muted.
+    assert!(!r.player.playing);
+    assert!((SR as u64).abs_diff(r.player.position) <= BLOCK as u64);
+    assert!(r.player.tracks[1].muted);
+    assert!(!r.player.tracks[0].muted);
+
+    // Without the piano and violin only the drums are left: quieter.
+    let drums = bounce(&mut r, Some(vec![false, true, false]));
+    assert!(rms(&drums) > 1e-4 && rms(&drums) < rms(&all));
+    if let Ok(dir) = std::env::var("OTOMO_WAV_DIR") {
+        std::fs::write(format!("{dir}/bounce.wav"), bounce::wav(&all, SR)).unwrap();
+        std::fs::write(format!("{dir}/bounce.mp3"), bounce::mp3(&all, SR).unwrap()).unwrap();
+    }
+}

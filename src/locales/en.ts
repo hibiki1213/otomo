@@ -64,7 +64,7 @@ export const en = {
     undoEdit: "Undo Edit",
     redoEdit: "Redo Edit",
     showInFinder: "Show in Finder",
-    exportScore: "Export Score…",
+    exportScore: "Export…",
     remove: "Remove from Library",
   },
 
@@ -203,7 +203,7 @@ export const en = {
     volume: "Volume",
     open: "Open…",
     exportScore: "Export…",
-    exportScoreTitle: "Export the score as PDF or MusicXML (⌘E)",
+    exportScoreTitle: "Export as a score, audio or MIDI (⌘E)",
     sound: "Sound",
     playTitle: "Play / Pause (Space)",
   },
@@ -505,8 +505,15 @@ export const en = {
   },
 
   exporter: {
-    title: "Export Score",
+    title: "Export",
+    kinds: { score: "Score", audio: "Audio", midi: "MIDI" } as Record<"score" | "audio" | "midi", string>,
     format: "Format",
+    audioHint: {
+      wav: "Full quality, for video and game projects.",
+      mp3: "Smaller files, for sharing.",
+    } as Record<"wav" | "mp3", string>,
+    audioNotOpen: "Audio can only be exported from the song open in the player.",
+    midiHint: "Opens in Logic, GarageBand and other music apps.",
     musicxmlHint: "Opens in MuseScore, Dorico, Sibelius, Finale and other notation apps.",
     contents: "Contents",
     score: "Full score",
@@ -531,8 +538,8 @@ export const en = {
     export: "Export…",
     cancel: "Cancel",
     working: (n: number, total: number) => (total > 1 ? `Exporting… (${n}/${total})` : "Exporting…"),
-    stages: { prepare: "Building the score", engrave: "Engraving", write: "Saving" } as Record<
-      "prepare" | "engrave" | "write",
+    stages: { prepare: "Building the score", engrave: "Engraving", render: "Rendering", write: "Saving" } as Record<
+      "prepare" | "engrave" | "render" | "write",
       string
     >,
     stats: (n: number, total: number, s: number) => `${total > 1 ? `Part ${n} of ${total} · ` : ""}${s} s`,

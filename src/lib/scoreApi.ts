@@ -41,6 +41,22 @@ export const writePdf = (path: string, engraved: Engraved) =>
     heightMm: engraved.heightMm,
   });
 
+/** The song as a MIDI file, with only the chosen tracks when not all are. */
+export const exportMidi = (request: { id: number; staged: boolean; tracks: number[]; path: string }) =>
+  invoke<void>("export_midi", request);
+
+/**
+ * The open song rendered as the player plays it (instruments, levels, venue)
+ * and saved as WAV or MP3. Rejects with "cancelled" after `bounceCancel`.
+ */
+export const bounceAudio = (request: { path: string; format: "wav" | "mp3"; tracks: number[] }) =>
+  invoke<void>("engine_bounce", { request });
+
+/** 0–1; 1 once rendering is done and the file is being encoded. */
+export const bounceProgress = () => invoke<number>("engine_bounce_progress");
+
+export const bounceCancel = () => invoke<void>("engine_bounce_cancel");
+
 /** A file name from a title: no path separators or characters Finder refuses. */
 export function fileStem(text: string): string {
   return text.replace(/[/\\:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() || "Score";

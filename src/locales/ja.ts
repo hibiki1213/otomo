@@ -59,7 +59,7 @@ export const ja: Messages = {
     undoEdit: "編集を取り消す",
     redoEdit: "編集をやり直す",
     showInFinder: "Finder で表示",
-    exportScore: "楽譜を書き出す…",
+    exportScore: "書き出す…",
     remove: "ライブラリから削除",
   },
 
@@ -197,7 +197,7 @@ export const ja: Messages = {
     volume: "音量",
     open: "開く…",
     exportScore: "書き出す…",
-    exportScoreTitle: "楽譜を PDF や MusicXML で書き出す（⌘E）",
+    exportScoreTitle: "楽譜・音声・MIDI で書き出す（⌘E）",
     sound: "サウンド",
     playTitle: "再生 / 一時停止（Space）",
   },
@@ -485,8 +485,15 @@ export const ja: Messages = {
   },
 
   exporter: {
-    title: "楽譜を書き出す",
+    title: "書き出す",
+    kinds: { score: "楽譜", audio: "音声", midi: "MIDI" },
     format: "形式",
+    audioHint: {
+      wav: "劣化のない音質。動画やゲームの素材向け。",
+      mp3: "ファイルが小さく、共有に向いています。",
+    },
+    audioNotOpen: "音声は、プレーヤーで開いている曲だけ書き出せます。",
+    midiHint: "Logic や GarageBand などの音楽ソフトで開けます。",
     musicxmlHint: "MuseScore・Dorico・Sibelius・Finale などの楽譜ソフトで開けます。",
     contents: "内容",
     score: "フルスコア",
@@ -511,7 +518,7 @@ export const ja: Messages = {
     export: "書き出す…",
     cancel: "キャンセル",
     working: (n, total) => (total > 1 ? `書き出し中…（${n}/${total}）` : "書き出し中…"),
-    stages: { prepare: "楽譜を作成", engrave: "組版", write: "保存" },
+    stages: { prepare: "楽譜を作成", engrave: "組版", render: "音を作成", write: "保存" },
     stats: (n, total, s) => `${total > 1 ? `${n} / ${total} パート · ` : ""}${s} 秒`,
     keepGoing: "続ける",
     stop: "中止する",
