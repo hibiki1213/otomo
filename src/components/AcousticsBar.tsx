@@ -28,7 +28,31 @@ function save(config: SpatialConfig) {
   }
 }
 
-/** Venue / seat / output selector for the native engine. */
+function SpeakersIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="5" y="3" width="14" height="18" rx="2.5" />
+      <circle cx="12" cy="14" r="3.2" />
+      <circle cx="12" cy="7.2" r="1" />
+    </svg>
+  );
+}
+
+function HeadphonesIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
+      <rect x="3.5" y="14" width="4" height="6.5" rx="1.6" />
+      <rect x="16.5" y="14" width="4" height="6.5" rx="1.6" />
+    </svg>
+  );
+}
+
+/**
+ * Where the music plays, for the native engine: the venue as a grid of
+ * tiles, the seat, and the output as two cards, the way Cap's Style tab
+ * lays out its choices. A change is applied at once and remembered.
+ */
 export default function AcousticsBar({ onOpenLibrary }: { onOpenLibrary: () => void }) {
   const { t, lang } = useI18n();
   const [venues, setVenues] = useState<VenueInfo[]>([]);
@@ -84,64 +108,95 @@ export default function AcousticsBar({ onOpenLibrary }: { onOpenLibrary: () => v
   if (!config) return null;
   const isVenue = config.room !== "original" && config.room !== "dry";
 
+  const rooms = [
+    { id: "original", name: t.acoustics.originalTile, detail: t.acoustics.originalHint },
+    { id: "dry", name: t.acoustics.dry, detail: t.acoustics.dryHint },
+    ...venues.map((v) => ({ id: v.id, name: v.name, detail: t.acoustics.reverbTime(v.rt60.toFixed(1)) })),
+  ];
+
   return (
     <div className="acoustics">
-      <label className="acoustics-field">
-        <span className="acoustics-label">{t.acoustics.venue}</span>
-        <select
-          value={config.room}
-          onChange={(e) => apply({ ...config, room: e.target.value })}
-        >
-          <option value="original">{t.acoustics.original}</option>
-          <option value="dry">{t.acoustics.dry}</option>
-          {venues.map((v) => (
-            <option key={v.id} value={v.id}>
-              {t.acoustics.venueOption(v.name, v.rt60.toFixed(1))}
-            </option>
+      <section className="pane-section">
+        <h3 className="pane-heading">
+          {t.acoustics.venue}
+          {building && <span className="pane-status">{t.acoustics.building}</span>}
+        </h3>
+        <div className="tile-grid" role="radiogroup" aria-label={t.acoustics.venue}>
+          {rooms.map((r) => (
+            <button
+              key={r.id}
+              role="radio"
+              aria-checked={config.room === r.id}
+              className={`tile${config.room === r.id ? " on" : ""}`}
+              onClick={() => config.room !== r.id && apply({ ...config, room: r.id })}
+            >
+              <span className="tile-name">{r.name}</span>
+              <span className="tile-detail">{r.detail}</span>
+            </button>
           ))}
-        </select>
-      </label>
+        </div>
+      </section>
 
-      <div className="acoustics-field">
-        <span className="acoustics-label">{t.acoustics.seat}</span>
-        <div className="segmented" aria-disabled={!isVenue}>
+      <section className="pane-section">
+        <h3 className="pane-heading">{t.acoustics.seat}</h3>
+        <div
+          className="segmented"
+          role="radiogroup"
+          aria-label={t.acoustics.seat}
+          aria-disabled={!isVenue}
+          title={isVenue ? t.acoustics.seatHint : t.acoustics.seatNeedsVenue}
+        >
           {t.acoustics.seats.map((label, i) => (
             <button
               key={i}
+              role="radio"
+              aria-checked={config.seat === i}
               className={config.seat === i ? "on" : ""}
               disabled={!isVenue}
               onClick={() => apply({ ...config, seat: i })}
-              title={
-                isVenue ? t.acoustics.seatHint : t.acoustics.seatNeedsVenue
-              }
             >
               {label}
             </button>
           ))}
         </div>
-      </div>
+        <p className="pane-hint">{isVenue ? t.acoustics.seatHint : t.acoustics.seatNeedsVenue}</p>
+      </section>
 
-      <div className="acoustics-field">
-        <span className="acoustics-label">{t.acoustics.output}</span>
-        <div className="segmented">
+      <section className="pane-section">
+        <h3 className="pane-heading">{t.acoustics.output}</h3>
+        <div className="feature-list" role="radiogroup" aria-label={t.acoustics.output}>
           {OUTPUTS.map((o) => (
             <button
               key={o}
-              className={config.output === o ? "on" : ""}
-              onClick={() => apply({ ...config, output: o })}
-              title={o === "speakers" ? t.acoustics.speakersHint : t.acoustics.headphonesHint}
+              role="radio"
+              aria-checked={config.output === o}
+              className={`feature${config.output === o ? " on" : ""}`}
+              onClick={() => config.output !== o && apply({ ...config, output: o })}
             >
-              {o === "speakers" ? t.acoustics.speakers : t.acoustics.headphones}
+              <span className="feature-icon">{o === "speakers" ? <SpeakersIcon /> : <HeadphonesIcon />}</span>
+              <span className="feature-text">
+                <span className="feature-name">{o === "speakers" ? t.acoustics.speakers : t.acoustics.headphones}</span>
+                <span className="feature-detail">
+                  {o === "speakers" ? t.acoustics.speakersHint : t.acoustics.headphonesHint}
+                </span>
+              </span>
+              <span className="choice-dot" aria-hidden />
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      {building && <span className="acoustics-status">{t.acoustics.building}</span>}
-
-      <button className="btn-ghost acoustics-library" onClick={onOpenLibrary}>
-        {t.acoustics.libraries}
-      </button>
+      <section className="pane-section">
+        <button className="feature link" onClick={onOpenLibrary}>
+          <span className="feature-text">
+            <span className="feature-name">{t.acoustics.libraries}</span>
+            <span className="feature-detail">{t.acoustics.librariesHint}</span>
+          </span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      </section>
     </div>
   );
 }

@@ -98,6 +98,38 @@ const ICON = {
     "M12 3a1 1 0 0 1 .7.3l4 4a1 1 0 0 1-1.4 1.4L13 6.4V15a1 1 0 1 1-2 0V6.4L8.7 8.7a1 1 0 0 1-1.4-1.4l4-4A1 1 0 0 1 12 3zM5 14a1 1 0 0 1 1 1v3h12v-3a1 1 0 1 1 2 0v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",
 };
 
+type SoundTab = "acoustics" | "instruments" | "mix";
+
+function RoomIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 20V9l9-5 9 5v11" />
+      <path d="M8 20v-5a4 4 0 0 1 8 0v5" />
+    </svg>
+  );
+}
+
+function InstrumentIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M8 5v8M12 5v8M16 5v8" />
+      <path d="M3 13h18" />
+    </svg>
+  );
+}
+
+function MixIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M6 4v16M12 4v16M18 4v16" />
+      <rect x="4" y="13" width="4" height="3" rx="1" fill="currentColor" />
+      <rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor" />
+      <rect x="16" y="11" width="4" height="3" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
 /* ---------- helpers ---------- */
 
 function formatTime(seconds: number): string {
@@ -534,6 +566,65 @@ export default function Player({
     return () => window.removeEventListener("keydown", onKey);
   }, [onHistory, songId]);
 
+  // One track's instrument: the library picker on the native engine, the
+  // GM program for tracks that still play from the SoundFont.
+  const instrumentControls = (track: SongInfo["tracks"][number]) => {
+    const currentProgram = trackPrograms[track.index] ?? track.program;
+    const source = instruments.states[track.index];
+    const usesSf2 = !source || source.choice.kind === "sf2";
+    return (
+      <>
+        {engineKind === "native" && (
+          <InstrumentPicker track={track.index} trackName={track.name} instruments={instruments} />
+        )}
+        {!track.isPercussion && usesSf2 && (
+          <select
+            className="track-instrument-select"
+            value={currentProgram}
+            disabled={loadingTracks.has(track.index)}
+            onChange={(e) => changeTrackProgram(track.index, parseInt(e.target.value, 10))}
+            aria-label={t.player.changeInstrument}
+            title={t.player.changeInstrumentTitle}
+          >
+            {instrumentGroups.map((group) => (
+              <optgroup key={group.family} label={group.family}>
+                {group.instruments.map((inst) => (
+                  <option key={inst.program} value={inst.program}>
+                    {inst.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        )}
+      </>
+    );
+  };
+
+  const soloMute = (track: SongInfo["tracks"][number]) => (
+    <>
+      <button
+        className={`solo-btn${soloed[track.index] ? " on" : ""}`}
+        onClick={(e) => toggleSolo(track.index, e.altKey)}
+        aria-label={soloed[track.index] ? t.player.unsolo : t.player.solo}
+        title={t.player.soloTitle}
+      >
+        S
+      </button>
+      <button
+        className={`mute-btn${muted[track.index] ? " muted" : ""}`}
+        onClick={() => toggleMute(track.index)}
+        aria-label={muted[track.index] ? t.player.unmute : t.player.mute}
+        title={muted[track.index] ? t.player.muted : t.player.mute}
+      >
+        M
+      </button>
+    </>
+  );
+
+  /** With the side panel, instruments and levels live in its Sound tab. */
+  const compactTracks = !!onShowSound;
+
   const trackList = useMemo(() => {
     if (!song) return null;
     return (
@@ -577,60 +668,16 @@ export default function Player({
                   {" · "}
                   {t.player.noteCount(track.noteCount)}
                 </div>
-                {engineKind === "native" && (
-                  <InstrumentPicker
-                    track={track.index}
-                    trackName={track.name}
-                    instruments={instruments}
-                  />
-                )}
-                {!track.isPercussion && usesSf2 && (
-                  <select
-                    className="track-instrument-select"
-                    value={currentProgram}
-                    disabled={isLoading}
-                    onChange={(e) =>
-                      changeTrackProgram(
-                        track.index,
-                        parseInt(e.target.value, 10)
-                      )
-                    }
-                    aria-label={t.player.changeInstrument}
-                    title={t.player.changeInstrumentTitle}
-                  >
-                    {instrumentGroups.map((group) => (
-                      <optgroup key={group.family} label={group.family}>
-                        {group.instruments.map((inst) => (
-                          <option key={inst.program} value={inst.program}>
-                            {inst.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                )}
+                {!compactTracks && instrumentControls(track)}
               </div>
-              <Fader
-                db={gainsDb[track.index] ?? 0}
-                onChange={(db) => setTrackGainDb(track.index, db)}
-                label={t.player.volumeOf(track.name)}
-              />
-              <button
-                className={`solo-btn${soloed[track.index] ? " on" : ""}`}
-                onClick={(e) => toggleSolo(track.index, e.altKey)}
-                aria-label={soloed[track.index] ? t.player.unsolo : t.player.solo}
-                title={t.player.soloTitle}
-              >
-                S
-              </button>
-              <button
-                className={`mute-btn${muted[track.index] ? " muted" : ""}`}
-                onClick={() => toggleMute(track.index)}
-                aria-label={muted[track.index] ? t.player.unmute : t.player.mute}
-                title={muted[track.index] ? t.player.muted : t.player.mute}
-              >
-                M
-              </button>
+              {!compactTracks && (
+                <Fader
+                  db={gainsDb[track.index] ?? 0}
+                  onChange={(db) => setTrackGainDb(track.index, db)}
+                  label={t.player.volumeOf(track.name)}
+                />
+              )}
+              {soloMute(track)}
             </div>
           );
         })}
@@ -651,6 +698,7 @@ export default function Player({
     changeTrackProgram,
     engineKind,
     instruments,
+    compactTracks,
     t,
   ]);
 
@@ -708,33 +756,105 @@ export default function Player({
     return cur;
   }, [song, position]);
 
-  // The side panel's Sound tab: the engine, then the room it plays in.
+  // The side panel's Sound tab, in three parts as Cap's Style tab: where
+  // it plays, what plays each track, and how loud.
+  const [soundTab, setSoundTab] = useState<SoundTab>("acoustics");
+  const soundTabs: { id: SoundTab; label: string; icon: React.ReactNode }[] = [
+    { id: "acoustics", label: t.panel.acoustics, icon: <RoomIcon /> },
+    { id: "instruments", label: t.panel.instruments, icon: <InstrumentIcon /> },
+    { id: "mix", label: t.panel.mix, icon: <MixIcon /> },
+  ];
+  const trackHead = (track: SongInfo["tracks"][number]) => (
+    <div className="sound-track-head">
+      <span className="track-swatch" style={{ background: track.color, opacity: silenced[track.index] ? 0.3 : 1 }} />
+      <span className="sound-track-name">{track.name}</span>
+    </div>
+  );
   const soundPane = (
     <div className="sound-pane">
-      {RustEngine.available() && (
-        <section className="pane-section">
-          <h3 className="pane-heading">{t.player.engine}</h3>
-          <div className="choice-list" role="radiogroup" aria-label={t.player.engine}>
-            {(["native", "web"] as const).map((kind) => (
-              <button
-                key={kind}
-                role="radio"
-                aria-checked={engineKind === kind}
-                className={`choice${engineKind === kind ? " on" : ""}`}
-                onClick={() => setEngineKind(kind)}
-              >
-                <span className="choice-dot" aria-hidden />
-                {kind === "native" ? t.player.engineNative : t.player.engineWeb}
-              </button>
-            ))}
-          </div>
-        </section>
+      <div className="icon-tabs" role="tablist" aria-label={t.panel.soundTabs}>
+        {soundTabs.map((tab) => (
+          <button
+            key={tab.id}
+            role="tab"
+            aria-selected={soundTab === tab.id}
+            className={soundTab === tab.id ? "on" : ""}
+            onClick={() => setSoundTab(tab.id)}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {soundTab === "acoustics" && (
+        <div className="sound-body" key="acoustics">
+          {RustEngine.available() && (
+            <section className="pane-section">
+              <h3 className="pane-heading">{t.player.engine}</h3>
+              <div className="segmented" role="radiogroup" aria-label={t.player.engine}>
+                {(["native", "web"] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    role="radio"
+                    aria-checked={engineKind === kind}
+                    className={engineKind === kind ? "on" : ""}
+                    onClick={() => setEngineKind(kind)}
+                    title={kind === "native" ? t.player.engineNative : t.player.engineWeb}
+                  >
+                    {kind === "native" ? t.panel.native : t.panel.webAudio}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {engineKind === "native" ? (
+            <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />
+          ) : (
+            <p className="pane-note">{t.acoustics.webNote}</p>
+          )}
+        </div>
       )}
-      {engineKind === "native" && (
-        <section className="pane-section">
-          <h3 className="pane-heading">{t.panel.acoustics}</h3>
-          <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />
-        </section>
+
+      {soundTab === "instruments" && (
+        <div className="sound-body" key="instruments">
+          {!song || song.tracks.length === 0 ? (
+            <p className="pane-note">{t.panel.noTracks}</p>
+          ) : (
+            song.tracks.map((track) => (
+              <section className="pane-section sound-track" key={track.index}>
+                {trackHead(track)}
+                <div className="sound-track-controls">{instrumentControls(track)}</div>
+                {track.isPercussion &&
+                  (!instruments.states[track.index] || instruments.states[track.index].choice.kind === "sf2") && (
+                    <p className="pane-hint">{t.panel.percussion}</p>
+                  )}
+              </section>
+            ))
+          )}
+        </div>
+      )}
+
+      {soundTab === "mix" && (
+        <div className="sound-body" key="mix">
+          {!song || song.tracks.length === 0 ? (
+            <p className="pane-note">{t.panel.noTracks}</p>
+          ) : (
+            song.tracks.map((track) => (
+              <section className="pane-section sound-track" key={track.index}>
+                <div className="sound-track-row">
+                  {trackHead(track)}
+                  {soloMute(track)}
+                </div>
+                <Fader
+                  db={gainsDb[track.index] ?? 0}
+                  onChange={(db) => setTrackGainDb(track.index, db)}
+                  label={t.player.volumeOf(track.name)}
+                />
+              </section>
+            ))
+          )}
+        </div>
       )}
     </div>
   );

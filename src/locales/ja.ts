@@ -124,6 +124,12 @@ export const ja: Messages = {
     headphonesHint: "バイノーラル：頭の外、ステージの位置から聞こえるように再現",
     building: "響きを生成中…",
     libraries: "音源ライブラリ…",
+    originalTile: "オリジナル",
+    originalHint: "MIDI の設定どおり",
+    dryHint: "響きを足さない",
+    reverbTime: (rt60) => `残響 ${rt60} 秒`,
+    librariesHint: "内蔵の音の代わりに鳴らす楽器をダウンロード",
+    webNote: "会場・座席・ヘッドホンはネイティブエンジンで使えます。",
   },
 
   libraries: {
@@ -203,6 +209,13 @@ export const ja: Messages = {
     sound: "Sound",
     acoustics: "響き",
     showSound: "サウンド設定",
+    instruments: "楽器",
+    mix: "ミックス",
+    native: "ネイティブ",
+    webAudio: "Web Audio",
+    soundTabs: "サウンド設定",
+    noTracks: "まだトラックがありません。",
+    percussion: "ドラムは内蔵のキットで鳴ります。",
   },
 
   view: {

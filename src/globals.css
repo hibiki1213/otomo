@@ -2824,101 +2824,327 @@ body.resizing {
 }
 
 /* ---------- Sound tab ----------
-   Sections split by hairlines, a small heading each, labels above their
-   controls and controls the panel's full width, as in Cap's Style tab. */
+   As Cap's Style tab: icon tabs on top, then sections split by hairlines,
+   a small heading each, controls the panel's full width. Choices are
+   tiles and cards that take an accent ring when chosen. */
 .side-sound {
+  display: flex;
+  flex-direction: column;
+}
+
+.sound-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.icon-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.icon-tabs button {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--radius-btn);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-faint);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.icon-tabs button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-tabs button:hover {
+  color: var(--text);
+  background: var(--control);
+}
+
+.icon-tabs button.on {
+  color: var(--accent-text);
+  background: var(--accent-tint);
+}
+
+.sound-body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  animation: panel-in var(--dur) var(--ease);
+}
+
+.sound-pane .acoustics {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  font-size: 13px;
 }
 
 .pane-section {
   display: flex;
   flex-direction: column;
-  gap: var(--c-space-3);
-  padding: var(--c-space-4);
+  gap: 10px;
+  padding: 14px 16px 16px;
   border-bottom: 1px solid var(--border);
+}
+
+.pane-section:last-child {
+  border-bottom: none;
 }
 
 .pane-heading {
   margin: 0;
-  font-size: var(--c-text-sm);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text);
 }
 
-.choice-list {
+.pane-status {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--accent-text);
+}
+
+.pane-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.pane-note {
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+/* Venues: a grid of tiles, the chosen one ringed in the accent. */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  min-height: 58px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 3px;
+  text-align: left;
+  border-radius: var(--radius-tile);
+  background: var(--control);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
-.choice {
-  height: 34px;
-  padding: 0 var(--c-space-3);
+.tile:hover {
+  background: var(--control-hover);
+}
+
+.tile.on {
+  background: color-mix(in srgb, var(--accent) 10%, var(--control));
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.tile-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.tile-detail {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Output and the libraries: a card with an icon, a name and a line on it. */
+.feature-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feature {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--control);
-  font-size: var(--c-text);
-  color: var(--text-dim);
+  gap: 12px;
+  padding: 12px;
   text-align: left;
-  transition: border-color 0.18s var(--c-ease), color 0.18s var(--c-ease);
+  border-radius: var(--radius-tile);
+  background: var(--control);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
-.choice:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
+.feature:hover {
+  background: var(--control-hover);
 }
 
-.choice.on {
+.feature.on {
+  background: color-mix(in srgb, var(--accent) 10%, var(--control));
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.feature-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--control-active);
+  color: var(--text-dim);
+}
+
+.feature.on .feature-icon {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.feature-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feature-name {
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.feature-detail {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.feature.link {
+  color: var(--text-faint);
 }
 
 .choice-dot {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 1.5px solid var(--text-faint);
+  transition: border-color var(--dur) var(--ease);
 }
 
-.choice.on .choice-dot {
+.feature.on .choice-dot {
   border-color: var(--accent);
-  background: radial-gradient(circle, var(--accent) 0 3px, transparent 3.5px);
-}
-
-.sound-pane .acoustics {
-  gap: var(--c-space-4);
-}
-
-.sound-pane .acoustics-field {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.sound-pane select {
-  width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  font: inherit;
-  font-size: var(--c-text);
-  color: var(--text);
-  background: var(--control);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: radial-gradient(circle, var(--accent) 0 3.5px, transparent 4px);
 }
 
 .sound-pane .segmented {
   display: flex;
+  border-radius: var(--radius-btn);
 }
 
 .sound-pane .segmented button {
   flex: 1;
   height: 26px;
+  border-radius: 6px;
+}
+
+/* One track in the Instruments and Mix tabs. */
+.sound-track {
+  gap: 8px;
+}
+
+.sound-track-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sound-track-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sound-track-head .track-swatch {
+  height: 14px;
+  width: 4px;
+}
+
+.sound-track-name {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sound-track-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sound-pane select,
+.sound-track-controls .track-instrument-select {
+  width: 100%;
+  max-width: none;
+  height: 30px;
+  margin: 0;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--control);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: var(--radius-btn);
+}
+
+.sound-track-controls .instrument-picker {
+  margin-top: 0;
+}
+
+.sound-track-controls .instrument-picker select {
+  flex: 1;
+}
+
+.sound-track .fader {
+  width: 100%;
+}
+
+.sound-track .fader-track {
+  flex: 1;
+  width: auto;
 }
 
 .chat-head-text {

@@ -129,6 +129,12 @@ export const en = {
     headphonesHint: "Binaural: heard outside your head, from where each player sits on stage",
     building: "Building the room…",
     libraries: "Sound Libraries…",
+    originalTile: "Original",
+    originalHint: "As set in the MIDI",
+    dryHint: "Nothing added",
+    reverbTime: (rt60: string) => `Reverb ${rt60} s`,
+    librariesHint: "Download instruments that play in place of the built-in sounds",
+    webNote: "Venues, seats and headphones need the native engine.",
   },
 
   libraries: {
@@ -210,6 +216,13 @@ export const en = {
     sound: "Sound",
     acoustics: "Acoustics",
     showSound: "Sound settings",
+    instruments: "Instruments",
+    mix: "Mix",
+    native: "Native",
+    webAudio: "Web Audio",
+    soundTabs: "Sound settings",
+    noTracks: "No tracks yet.",
+    percussion: "Drums play from the built-in kit.",
   },
 
   view: {
