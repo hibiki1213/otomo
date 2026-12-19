@@ -28,30 +28,10 @@ function save(config: SpatialConfig) {
   }
 }
 
-function SpeakersIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="5" y="3" width="14" height="18" rx="2.5" />
-      <circle cx="12" cy="14" r="3.2" />
-      <circle cx="12" cy="7.2" r="1" />
-    </svg>
-  );
-}
-
-function HeadphonesIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
-      <rect x="3.5" y="14" width="4" height="6.5" rx="1.6" />
-      <rect x="16.5" y="14" width="4" height="6.5" rx="1.6" />
-    </svg>
-  );
-}
-
 /**
- * Where the music plays, for the native engine: the venue as a grid of
- * tiles, the seat, and the output as two cards, the way Cap's Style tab
- * lays out its choices. A change is applied at once and remembered.
+ * Where the music plays: the venue as a list, one line each with its
+ * reverb time, then the seat and the output as segmented controls. A
+ * change is applied at once and remembered.
  */
 export default function AcousticsBar({ onOpenLibrary }: { onOpenLibrary: () => void }) {
   const { t, lang } = useI18n();
@@ -109,9 +89,9 @@ export default function AcousticsBar({ onOpenLibrary }: { onOpenLibrary: () => v
   const isVenue = config.room !== "original" && config.room !== "dry";
 
   const rooms = [
-    { id: "original", name: t.acoustics.originalTile, detail: t.acoustics.originalHint },
-    { id: "dry", name: t.acoustics.dry, detail: t.acoustics.dryHint },
-    ...venues.map((v) => ({ id: v.id, name: v.name, detail: t.acoustics.reverbTime(v.rt60.toFixed(1)) })),
+    { id: "original", name: t.acoustics.originalTile, detail: null, hint: t.acoustics.originalHint },
+    { id: "dry", name: t.acoustics.dry, detail: null, hint: t.acoustics.dryHint },
+    ...venues.map((v) => ({ id: v.id, name: v.name, detail: `${v.rt60.toFixed(1)} s`, hint: t.acoustics.reverbTime(v.rt60.toFixed(1)) })),
   ];
 
   return (
@@ -121,17 +101,18 @@ export default function AcousticsBar({ onOpenLibrary }: { onOpenLibrary: () => v
           {t.acoustics.venue}
           {building && <span className="pane-status">{t.acoustics.building}</span>}
         </h3>
-        <div className="tile-grid" role="radiogroup" aria-label={t.acoustics.venue}>
+        <div className="option-list" role="radiogroup" aria-label={t.acoustics.venue}>
           {rooms.map((r) => (
             <button
               key={r.id}
               role="radio"
               aria-checked={config.room === r.id}
-              className={`tile${config.room === r.id ? " on" : ""}`}
+              className={config.room === r.id ? "on" : ""}
+              title={r.hint}
               onClick={() => config.room !== r.id && apply({ ...config, room: r.id })}
             >
-              <span className="tile-name">{r.name}</span>
-              <span className="tile-detail">{r.detail}</span>
+              <span className="option-name">{r.name}</span>
+              {r.detail && <span className="option-detail">{r.detail}</span>}
             </button>
           ))}
         </div>
@@ -159,40 +140,30 @@ export default function AcousticsBar({ onOpenLibrary }: { onOpenLibrary: () => v
             </button>
           ))}
         </div>
-        <p className="pane-hint">{isVenue ? t.acoustics.seatHint : t.acoustics.seatNeedsVenue}</p>
       </section>
 
       <section className="pane-section">
         <h3 className="pane-heading">{t.acoustics.output}</h3>
-        <div className="feature-list" role="radiogroup" aria-label={t.acoustics.output}>
+        <div className="segmented" role="radiogroup" aria-label={t.acoustics.output}>
           {OUTPUTS.map((o) => (
             <button
               key={o}
               role="radio"
               aria-checked={config.output === o}
-              className={`feature${config.output === o ? " on" : ""}`}
+              className={config.output === o ? "on" : ""}
+              title={o === "speakers" ? t.acoustics.speakersHint : t.acoustics.headphonesHint}
               onClick={() => config.output !== o && apply({ ...config, output: o })}
             >
-              <span className="feature-icon">{o === "speakers" ? <SpeakersIcon /> : <HeadphonesIcon />}</span>
-              <span className="feature-text">
-                <span className="feature-name">{o === "speakers" ? t.acoustics.speakers : t.acoustics.headphones}</span>
-                <span className="feature-detail">
-                  {o === "speakers" ? t.acoustics.speakersHint : t.acoustics.headphonesHint}
-                </span>
-              </span>
-              <span className="choice-dot" aria-hidden />
+              {o === "speakers" ? t.acoustics.speakers : t.acoustics.headphones}
             </button>
           ))}
         </div>
       </section>
 
       <section className="pane-section">
-        <button className="feature link" onClick={onOpenLibrary}>
-          <span className="feature-text">
-            <span className="feature-name">{t.acoustics.libraries}</span>
-            <span className="feature-detail">{t.acoustics.librariesHint}</span>
-          </span>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <button className="row-link" onClick={onOpenLibrary}>
+          {t.acoustics.libraries}
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M9 6l6 6-6 6" />
           </svg>
         </button>

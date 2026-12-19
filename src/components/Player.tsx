@@ -92,36 +92,6 @@ const ICON = {
 
 type SoundTab = "acoustics" | "instruments" | "mix";
 
-function RoomIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3 20V9l9-5 9 5v11" />
-      <path d="M8 20v-5a4 4 0 0 1 8 0v5" />
-    </svg>
-  );
-}
-
-function InstrumentIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="M8 5v8M12 5v8M16 5v8" />
-      <path d="M3 13h18" />
-    </svg>
-  );
-}
-
-function MixIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M6 4v16M12 4v16M18 4v16" />
-      <rect x="4" y="13" width="4" height="3" rx="1" fill="currentColor" />
-      <rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor" />
-      <rect x="16" y="11" width="4" height="3" rx="1" fill="currentColor" />
-    </svg>
-  );
-}
-
 /* ---------- helpers ---------- */
 
 function formatTime(seconds: number): string {
@@ -745,10 +715,10 @@ export default function Player({
   // The side panel's Sound tab, in three parts as Cap's Style tab: where
   // it plays, what plays each track, and how loud.
   const [soundTab, setSoundTab] = useState<SoundTab>("acoustics");
-  const soundTabs: { id: SoundTab; label: string; icon: React.ReactNode }[] = [
-    { id: "acoustics", label: t.panel.acoustics, icon: <RoomIcon /> },
-    { id: "instruments", label: t.panel.instruments, icon: <InstrumentIcon /> },
-    { id: "mix", label: t.panel.mix, icon: <MixIcon /> },
+  const soundTabs: { id: SoundTab; label: string }[] = [
+    { id: "acoustics", label: t.panel.acoustics },
+    { id: "instruments", label: t.panel.instruments },
+    { id: "mix", label: t.panel.mix },
   ];
   const trackHead = (track: SongInfo["tracks"][number]) => (
     <div className="sound-track-head">
@@ -758,19 +728,20 @@ export default function Player({
   );
   const soundPane = (
     <div className="sound-pane">
-      <div className="icon-tabs" role="tablist" aria-label={t.panel.soundTabs}>
-        {soundTabs.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={soundTab === tab.id}
-            className={soundTab === tab.id ? "on" : ""}
-            onClick={() => setSoundTab(tab.id)}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </button>
-        ))}
+      <div className="sound-tabs">
+        <div className="segmented" role="tablist" aria-label={t.panel.soundTabs}>
+          {soundTabs.map((tab) => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={soundTab === tab.id}
+              className={soundTab === tab.id ? "on" : ""}
+              onClick={() => setSoundTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {soundTab === "acoustics" && (
