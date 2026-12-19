@@ -37,10 +37,10 @@
   --menu: rgba(30, 31, 36, 0.9);
   --accent-blue: var(--accent-text);
   --danger: #ff5d5d;
-  --playhead: #f5a623;
+  --playhead: #f5f5f7;
   --grid: rgba(255, 255, 255, 0.04);
   --grid-strong: rgba(255, 255, 255, 0.09);
-  --roll-bg: #0e0f12;
+  --roll-bg: #16171b;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset,
     0 18px 60px rgba(0, 0, 0, 0.5);
   /* Cards float on the window with an even gutter, lifted by a hairline and
@@ -84,7 +84,8 @@
     --accent-text: #0058c8;
     --grid: rgba(0, 0, 0, 0.05);
     --grid-strong: rgba(0, 0, 0, 0.1);
-    --roll-bg: #f7f7f9;
+    --roll-bg: #ffffff;
+    --playhead: #17171a;
     --accent-tint: var(--accent-soft);
     --accent-tint-ink: var(--accent-press);
     --accent-tint-hover: color-mix(in srgb, var(--accent-soft) 80%, var(--accent));
@@ -1953,7 +1954,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .events-row.current {
-  background: rgba(245, 166, 35, 0.14);
+  background: var(--control-active);
   color: var(--text);
 }
 
@@ -2098,9 +2099,9 @@ body.resizing-rows {
 }
 
 .track-swatch {
-  width: 4px;
-  height: 26px;
-  border-radius: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   flex-shrink: 0;
 }
 
@@ -2206,9 +2207,9 @@ body.resizing-rows {
 }
 
 .solo-btn.on {
-  background: rgba(245, 166, 35, 0.18);
-  border-color: rgba(245, 166, 35, 0.55);
-  color: var(--playhead);
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--panel);
 }
 
 /* ---------- Track fader ----------
@@ -3111,8 +3112,8 @@ body.resizing {
 }
 
 .sound-track-head .track-swatch {
-  height: 14px;
-  width: 4px;
+  width: 7px;
+  height: 7px;
 }
 
 .sound-track-name {

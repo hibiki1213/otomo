@@ -132,20 +132,22 @@ export interface InternalTrackData {
   bendRangeSemitones: number;
 }
 
-// Apple system color palette — readable on both light and dark surfaces.
+// Calm, even colours: one lightness and a low chroma in OKLCH (0.72, 0.085),
+// the hues spread so neighbouring tracks differ. They read on both themes and
+// none shouts over the others.
 const TRACK_COLORS = [
-  "#0A84FF",
-  "#30D158",
-  "#FF9F0A",
-  "#FF375F",
-  "#BF5AF2",
-  "#64D2FF",
-  "#5E5CE6",
-  "#FFD60A",
-  "#FF453A",
-  "#AC8E68",
-  "#66D4CF",
-  "#FF6482",
+  "#7ba9d8",
+  "#7eb488",
+  "#c79b69",
+  "#d5908a",
+  "#ad99d2",
+  "#5db5b5",
+  "#a7aa6a",
+  "#ce8fac",
+  "#95a1da",
+  "#d29478",
+  "#6bb69c",
+  "#63b1c9",
 ];
 
 const KEY_NAMES = [

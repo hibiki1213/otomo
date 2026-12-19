@@ -60,6 +60,32 @@ export type RollSelectionDraft = Omit<RollSelection, "id" | "songId" | "songTitl
 /** A copied range before the song it came from is attached. */
 export type RollClipDraft = Omit<RollClip, "songId" | "songTitle" | "staged">;
 
+/** The canvases' neutral colours, the same as the CSS tokens of the card
+ * they sit in, so a drawn surface and a styled one never disagree. */
+function surface(dark: boolean) {
+  return dark
+    ? {
+        bg: "#16171b",
+        lane: "#1b1c21",
+        ink: "#f5f5f7",
+        dim: "#b8b9c2",
+        faint: "#7d7e88",
+        line: "rgba(255,255,255,0.1)",
+        hover: "rgba(255,255,255,0.05)",
+        muted: "#3a3b41",
+      }
+    : {
+        bg: "#ffffff",
+        lane: "#f7f7f9",
+        ink: "#17171a",
+        dim: "#4f4f56",
+        faint: "#8a8a92",
+        line: "rgba(0,0,0,0.1)",
+        hover: "rgba(0,0,0,0.04)",
+        muted: "#cfcfd4",
+      };
+}
+
 /* ---------- icons ---------- */
 
 function Icon({
@@ -1292,13 +1318,14 @@ function drawChordLane(
 ) {
   const h = TEXT_LANE_H;
   ctx.save();
-  ctx.fillStyle = v.dark ? "#101215" : "#e9ebee";
+  const c0 = surface(v.dark);
+  ctx.fillStyle = c0.lane;
   ctx.fillRect(0, top, v.w, h);
   ctx.font = `600 ${LANE_FONT}`;
   ctx.textBaseline = "middle";
-  const ink = v.dark ? "#e8eaed" : "#737373";
-  const faint = v.dark ? "rgba(255,255,255,0.4)" : "#a3a3a3";
-  const tick = v.dark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.2)";
+  const ink = c0.dim;
+  const faint = c0.faint;
+  const tick = c0.line;
   for (let i = Math.max(0, lastAtOrBefore(chords, v.startT)); i < chords.length; i++) {
     const c = chords[i];
     if (c.time > v.endT) break;
@@ -1309,7 +1336,7 @@ function drawChordLane(
     if (x1 < 0) continue;
     const playing = c.time <= v.position && v.position < end;
     if (playing) {
-      ctx.fillStyle = "rgba(245,166,35,0.18)";
+      ctx.fillStyle = c0.hover;
       ctx.fillRect(x0, top, x1 - x0, h);
     }
     ctx.fillStyle = tick;
@@ -1318,7 +1345,7 @@ function drawChordLane(
     const tx = Math.max(x0 + 4, 4);
     const room = x1 - tx - 3;
     if (room < 10) continue;
-    ctx.fillStyle = c.name === "?" ? faint : playing ? "#f5a623" : ink;
+    ctx.fillStyle = c.name === "?" ? faint : playing ? c0.ink : ink;
     fitText(ctx, c.name, tx, top + h / 2, room);
   }
   // Say when the chords are a reading of the notes, not the file's own.
@@ -1326,7 +1353,7 @@ function drawChordLane(
     ctx.font = LANE_FONT;
     const label = info.pending ? info.pendingText : info.tag;
     const lw = ctx.measureText(label).width + 10;
-    ctx.fillStyle = v.dark ? "rgba(16,18,21,0.9)" : "rgba(233,235,238,0.92)";
+    ctx.fillStyle = c0.lane;
     ctx.fillRect(v.w - lw - 4, top + 2, lw, h - 4);
     ctx.fillStyle = faint;
     ctx.fillText(label, v.w - lw + 1, top + h / 2);
@@ -1347,12 +1374,13 @@ function drawLyricLane(
 ) {
   const h = TEXT_LANE_H;
   ctx.save();
-  ctx.fillStyle = v.dark ? "#0e0f12" : "#eef0f2";
+  const c0 = surface(v.dark);
+  ctx.fillStyle = c0.lane;
   ctx.fillRect(0, top, v.w, h);
   ctx.font = LANE_FONT;
   ctx.textBaseline = "middle";
-  const sung = v.dark ? "#d7b8f3" : "#6a2ca8";
-  const coming = v.dark ? "rgba(255,255,255,0.55)" : "#737373";
+  const sung = c0.ink;
+  const coming = c0.faint;
   const y = top + h / 2;
   for (let i = Math.max(0, lastAtOrBefore(lines, v.startT)); i < lines.length; i++) {
     const line = lines[i];
@@ -1674,15 +1702,16 @@ function PianoRoll({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const rollBg = dark ? "#0a0b0d" : "#f4f5f7";
-    const rulerBg = dark ? "#15171a" : "#eceef1";
-    const rulerText = dark ? "#8a8e95" : "#737373";
-    const rulerTick = dark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.14)";
-    const octaveLine = dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
-    const beatLine = dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)";
-    const barLine = dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
-    const playhead = "#f5a623";
-    const mutedColor = dark ? "#3a3c40" : "#bdc0c5";
+    const c0 = surface(dark);
+    const rollBg = c0.bg;
+    const rulerBg = c0.bg;
+    const rulerText = c0.faint;
+    const rulerTick = c0.line;
+    const octaveLine = dark ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.045)";
+    const beatLine = dark ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.025)";
+    const barLine = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.07)";
+    const playhead = c0.ink;
+    const mutedColor = c0.muted;
 
     ctx.fillStyle = rollBg;
     ctx.fillRect(0, 0, w, h);
@@ -1690,7 +1719,7 @@ function PianoRoll({
     /* ruler bg */
     ctx.fillStyle = rulerBg;
     ctx.fillRect(0, 0, w, RULER_H);
-    ctx.strokeStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)";
+    ctx.strokeStyle = c0.line;
     ctx.beginPath();
     ctx.moveTo(0, RULER_H - 0.5);
     ctx.lineTo(w, RULER_H - 0.5);
@@ -1791,10 +1820,8 @@ function PianoRoll({
     if (tempoMap.segments.length > 1) {
       ctx.save();
       ctx.setLineDash([2, 3]);
-      ctx.strokeStyle = dark
-        ? "rgba(245,166,35,0.45)"
-        : "rgba(216,140,16,0.55)";
-      ctx.fillStyle = dark ? "#f5a623" : "#b8770a";
+      ctx.strokeStyle = c0.line;
+      ctx.fillStyle = c0.dim;
       ctx.font =
         '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textBaseline = "top";
@@ -1815,10 +1842,8 @@ function PianoRoll({
     /* key-signature change markers — small vertical line + key label */
     if (song.keySignatures.length > 1) {
       ctx.save();
-      ctx.strokeStyle = dark
-        ? "rgba(100,210,255,0.45)"
-        : "rgba(0,122,170,0.5)";
-      ctx.fillStyle = dark ? "#64d2ff" : "#006e98";
+      ctx.strokeStyle = c0.line;
+      ctx.fillStyle = c0.dim;
       ctx.font =
         '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textBaseline = "top";
@@ -1838,10 +1863,8 @@ function PianoRoll({
     /* time-signature change markers */
     if (song.timeSignatures.length > 1) {
       ctx.save();
-      ctx.strokeStyle = dark
-        ? "rgba(255,159,10,0.5)"
-        : "rgba(200,100,0,0.6)";
-      ctx.fillStyle = dark ? "#ff9f0a" : "#a55a00";
+      ctx.strokeStyle = c0.line;
+      ctx.fillStyle = c0.dim;
       ctx.font =
         'bold 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textBaseline = "top";
@@ -1948,7 +1971,7 @@ function PianoRoll({
         const isActive = !isMuted && note.time <= playT && playT - note.time < 0.12;
         const cy = layout.drumTop + (row + 0.5) * layout.drumRowH;
         const r = Math.max(2.5, Math.min(layout.drumRowH * 0.42, 5.5));
-        ctx.globalAlpha = isMuted ? 0.28 : isActive ? 1 : isPast ? 0.55 + note.velocity * 0.45 : 0.32 + note.velocity * 0.4;
+        ctx.globalAlpha = isMuted ? 0.35 : isActive ? 1 : isPast ? 0.7 + note.velocity * 0.3 : 0.5 + note.velocity * 0.4;
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(x, cy - r);
@@ -1972,10 +1995,10 @@ function PianoRoll({
       const isActive =
         !isMuted && note.time <= playT && note.time + note.duration > playT;
       let alpha: number;
-      if (isMuted) alpha = 0.28;
+      if (isMuted) alpha = 0.35;
       else if (isActive) alpha = 1;
-      else if (isPast) alpha = 0.55 + note.velocity * 0.45;
-      else alpha = 0.32 + note.velocity * 0.28;
+      else if (isPast) alpha = 0.7 + note.velocity * 0.3;
+      else alpha = 0.5 + note.velocity * 0.4;
       ctx.fillStyle = color;
 
       // Bent notes follow the bend; a faint outline keeps the written pitch.
@@ -2773,12 +2796,13 @@ function KeyboardView({
     const tracks = song.tracks;
     const maxDur = Math.max(0.5, song.maxNoteDuration);
 
-    const bg = dark ? "#0a0b0d" : "#f4f5f7";
-    const cline = dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
-    const nowLine = dark ? "rgba(245,166,35,0.55)" : "rgba(216,140,16,0.6)";
+    const c0 = surface(dark);
+    const bg = c0.bg;
+    const cline = dark ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.045)";
+    const nowLine = c0.line;
     const kbBg = dark ? "#1a1c20" : "#cdd0d4";
     const whiteKey = dark ? "#f0f0f3" : "#ffffff";
-    const whiteEdge = dark ? "#0a0b0d" : "#7a7d83";
+    const whiteEdge = dark ? c0.bg : "#7a7d83";
     const blackKey = dark ? "#15171a" : "#1a1c20";
     const cLabelDim = dark ? "#6d7077" : "#737373";
 
@@ -3303,7 +3327,7 @@ function ScoreView({
         ph.setAttribute("x2", "0");
         ph.setAttribute("y1", "30");
         ph.setAttribute("y2", "290");
-        ph.setAttribute("stroke", "#f5a623");
+        ph.style.stroke = "var(--playhead)";
         ph.setAttribute("stroke-width", "1.5");
         ph.setAttribute("opacity", "0.75");
         ph.setAttribute("pointer-events", "none");
