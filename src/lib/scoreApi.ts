@@ -47,10 +47,17 @@ export const exportMidi = (request: { id: number; staged: boolean; tracks: numbe
 
 /**
  * The open song rendered as the player plays it (instruments, levels, venue)
- * and saved as WAV or MP3. Rejects with "cancelled" after `bounceCancel`.
+ * and saved as WAV or MP3; resolves with its length in frames. Without a
+ * path nothing is saved (to learn the length). `lengthFrames` fixes the
+ * length instead of trimming the silence after the last sound, so stems
+ * line up. Rejects with "cancelled" after `bounceCancel`.
  */
-export const bounceAudio = (request: { path: string; format: "wav" | "mp3"; tracks: number[] }) =>
-  invoke<void>("engine_bounce", { request });
+export const bounceAudio = (request: {
+  path?: string;
+  format: "wav" | "mp3";
+  tracks: number[];
+  lengthFrames?: number;
+}) => invoke<number>("engine_bounce", { request });
 
 /** 0–1; 1 once rendering is done and the file is being encoded. */
 export const bounceProgress = () => invoke<number>("engine_bounce_progress");

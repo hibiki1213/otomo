@@ -5,6 +5,11 @@
 //! levels and venue as playback — so the file sounds the way the song sounds
 //! in the app. Live playback pauses for those seconds and resumes where it
 //! was. Encoding happens afterwards, off the audio thread.
+//!
+//! Stems (one file per instrument) are separate renders with one track each.
+//! So they line up in a DAW or game engine, each is given a fixed length —
+//! that of the mix of the same tracks — instead of being trimmed to its own
+//! last sound.
 
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Sender};
@@ -19,6 +24,9 @@ use crate::i18n::tr;
 pub struct Job {
     /// Per track: play it (true) or leave it out. `None` = every track.
     include: Option<Vec<bool>>,
+    /// Exactly this many frames, silence-padded or cut; `None` = until the
+    /// tail dies away, trailing silence trimmed.
+    length: Option<usize>,
     done: Sender<Result<Vec<f32>, String>>,
 }
 
@@ -29,8 +37,8 @@ const QUIET_SECONDS: f32 = 0.3;
 const QUIET_LEVEL: f32 = 1e-4;
 
 impl Job {
-    pub fn new(include: Option<Vec<bool>>, done: Sender<Result<Vec<f32>, String>>) -> Self {
-        Self { include, done }
+    pub fn new(include: Option<Vec<bool>>, length: Option<usize>, done: Sender<Result<Vec<f32>, String>>) -> Self {
+        Self { include, length, done }
     }
 }
 
@@ -38,11 +46,11 @@ impl Renderer {
     /// Render the loaded song from its start into interleaved stereo, then put
     /// playback back as it was.
     pub(super) fn bounce(&mut self, job: Job) {
-        let result = self.render_offline(job.include.as_deref());
+        let result = self.render_offline(job.include.as_deref(), job.length);
         let _ = job.done.send(result);
     }
 
-    fn render_offline(&mut self, include: Option<&[bool]>) -> Result<Vec<f32>, String> {
+    fn render_offline(&mut self, include: Option<&[bool]>, length: Option<usize>) -> Result<Vec<f32>, String> {
         let shared = self.shared.clone();
         let resume_at = shared.audible_position();
         let was_playing = self.player.playing;
@@ -71,7 +79,7 @@ impl Renderer {
         let duration = self.player.song.duration.max(1);
         let quiet_blocks = (QUIET_SECONDS * sample_rate / BLOCK as f32).ceil() as usize;
         let tail_max = (TAIL_MAX_SECONDS * sample_rate) as usize;
-        let mut out: Vec<f32> = Vec::with_capacity((duration as usize + tail_max / 4) * 2);
+        let mut out: Vec<f32> = Vec::with_capacity(length.unwrap_or(duration as usize + tail_max / 4) * 2);
         let mut first = true;
         let (mut tail, mut quiet) = (0usize, 0usize);
         let result = loop {
@@ -87,10 +95,17 @@ impl Renderer {
             }
             let [l, r] = &self.out;
             out.extend(l.iter().zip(r.iter()).flat_map(|(a, b)| [*a, *b]));
-            let done = (self.player.position as f32 / duration as f32).min(1.0);
-            shared.bounce_progress.store((done * 10_000.0) as u32, Ordering::Relaxed);
+            let done = match length {
+                Some(len) => out.len() as f32 / 2.0 / len.max(1) as f32,
+                None => self.player.position as f32 / duration as f32,
+            };
+            shared.bounce_progress.store((done.min(1.0) * 10_000.0) as u32, Ordering::Relaxed);
 
-            if self.player.ended {
+            if let Some(len) = length {
+                if out.len() >= len * 2 {
+                    break Ok(());
+                }
+            } else if self.player.ended {
                 tail += BLOCK;
                 let peak = l.iter().chain(r.iter()).fold(0f32, |m, v| m.max(v.abs()));
                 quiet = if peak < QUIET_LEVEL { quiet + 1 } else { 0 };
@@ -116,6 +131,10 @@ impl Renderer {
         shared.bounce_progress.store(10_000, Ordering::Relaxed);
 
         result?;
+        if let Some(len) = length {
+            out.resize(len * 2, 0.0);
+            return Ok(out);
+        }
         // The silence the tail ended on.
         let end = out
             .chunks_exact(2)
@@ -219,19 +238,24 @@ fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BounceRequest {
-    path: String,
+    /// Where to save; `None` renders only to learn the length.
+    #[serde(default)]
+    path: Option<String>,
     /// "wav" or "mp3".
     format: String,
     /// Tracks to include, as the player numbers them; `None` = all.
     #[serde(default)]
     tracks: Option<Vec<usize>>,
+    /// A fixed length in frames (see [`Job`]): stems get the mix's.
+    #[serde(default)]
+    length_frames: Option<usize>,
 }
 
-/// Render the open song and save it. Resolves once the file is written;
-/// "cancelled" if [`engine_bounce_cancel`] stopped it.
+/// Render the open song and save it. Resolves with the length in frames once
+/// the file is written; "cancelled" if [`engine_bounce_cancel`] stopped it.
 #[tauri::command]
-pub async fn engine_bounce(handle: State<'_, EngineHandle>, request: BounceRequest) -> Result<(), String> {
-    let BounceRequest { path, format, tracks } = request;
+pub async fn engine_bounce(handle: State<'_, EngineHandle>, request: BounceRequest) -> Result<usize, String> {
+    let BounceRequest { path, format, tracks, length_frames } = request;
     if format != "wav" && format != "mp3" {
         return Err(format!("unknown audio format {format}"));
     }
@@ -247,12 +271,15 @@ pub async fn engine_bounce(handle: State<'_, EngineHandle>, request: BounceReque
     handle.shared.bounce_cancel.store(false, Ordering::Relaxed);
     handle.shared.bounce_progress.store(0, Ordering::Relaxed);
     let (tx, rx) = channel();
-    handle.send(Command::Bounce(Box::new(Job { include, done: tx })))?;
+    handle.send(Command::Bounce(Box::new(Job::new(include, length_frames, tx))))?;
     let sample_rate = handle.sample_rate;
     tauri::async_runtime::spawn_blocking(move || {
         let audio = rx.recv().map_err(|_| "audio thread stopped".to_string())??;
+        let frames = audio.len() / 2;
+        let Some(path) = path else { return Ok(frames) };
         let bytes = if format == "wav" { wav(&audio, sample_rate) } else { mp3(&audio, sample_rate)? };
-        std::fs::write(&path, bytes).map_err(|e| tr!("{path} に保存できませんでした: {e}", "Couldn't save {path}: {e}"))
+        std::fs::write(&path, bytes).map_err(|e| tr!("{path} に保存できませんでした: {e}", "Couldn't save {path}: {e}"))?;
+        Ok(frames)
     })
     .await
     .map_err(|e| e.to_string())?

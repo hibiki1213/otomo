@@ -513,6 +513,9 @@ export const en = {
       mp3: "Smaller files, for sharing.",
     } as Record<"wav" | "mp3", string>,
     audioNotOpen: "Audio can only be exported from the song open in the player.",
+    files: "Files",
+    audioFiles: { mixed: "Mixed", stems: "Per instrument" } as Record<"mixed" | "stems", string>,
+    stemsHint: "All the same length, starting together.",
     midiHint: "Opens in Logic, GarageBand and other music apps.",
     musicxmlHint: "Opens in MuseScore, Dorico, Sibelius, Finale and other notation apps.",
     contents: "Contents",
@@ -538,11 +541,16 @@ export const en = {
     export: "Export…",
     cancel: "Cancel",
     working: (n: number, total: number) => (total > 1 ? `Exporting… (${n}/${total})` : "Exporting…"),
-    stages: { prepare: "Building the score", engrave: "Engraving", render: "Rendering", write: "Saving" } as Record<
-      "prepare" | "engrave" | "render" | "write",
-      string
-    >,
+    stages: {
+      prepare: "Building the score",
+      engrave: "Engraving",
+      measure: "Matching lengths",
+      render: "Rendering",
+      write: "Saving",
+    } as Record<"prepare" | "engrave" | "measure" | "render" | "write", string>,
     stats: (n: number, total: number, s: number) => `${total > 1 ? `Part ${n} of ${total} · ` : ""}${s} s`,
+    stemStats: (n: number, total: number, s: number) =>
+      `${n > 0 && total > 1 ? `Instrument ${n} of ${total} · ` : ""}${s} s`,
     keepGoing: "Keep going",
     stop: "Stop",
     cancelled: "Export stopped.",
@@ -550,6 +558,7 @@ export const en = {
     reveal: "Show in Finder",
     failed: (e: string) => `Couldn't export: ${e}`,
     chooseFolder: "Choose a folder for the parts",
+    chooseStemFolder: "Choose a folder for the files",
     partsSuffix: "Parts",
   },
 
