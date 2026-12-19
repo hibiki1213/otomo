@@ -357,7 +357,20 @@ export default function Player({
   sourceRef.current = source;
   useEffect(() => {
     const s = sourceRef.current;
-    if (s) void loadBuffer(s.buffer, s.name, s.id, s.startAt, s.autoplay, s.solo);
+    if (s) {
+      void loadBuffer(s.buffer, s.name, s.id, s.startAt, s.autoplay, s.solo);
+      return;
+    }
+    // Nothing to show any more (a new chat, a deleted song): stop and put
+    // the song away so the empty view comes back.
+    if (lastSongRef.current) {
+      lastSongRef.current = null;
+      void engineRef.current?.stop();
+      setSong(null);
+      setSongBuffer(null);
+      setSongId(null);
+      setPosition(0);
+    }
   }, [source?.token, loadBuffer]);
 
   // A passage on repeat is how a correction gets checked, so the range is

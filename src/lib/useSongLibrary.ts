@@ -360,6 +360,13 @@ export function useSongLibrary() {
       (s: SongRecord) => mutate(s.id, () => setSongFavorite(s.id, !s.favorite)),
       [mutate]
     ),
+    /** Put the open song away, leaving the player empty. */
+    close: useCallback(() => {
+      wanted.current = null;
+      token.current++;
+      setCurrent(null);
+      setSource(null);
+    }, []),
     remove: useCallback(
       (id: number) => {
         if (current?.id === id) {

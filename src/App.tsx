@@ -161,6 +161,14 @@ export default function App() {
     setChatOpen(true);
     setPanelTab("chat");
   }, [library.songs]);
+  // Back to the launch screen's blank chat: the open song is put away and
+  // the next message starts a new conversation.
+  const { close: closeSong } = library;
+  const newChat = useCallback(() => {
+    closeSong();
+    knownSongs.current = null;
+    setAsked(false);
+  }, [closeSong]);
   const { songs, pending, previewPending, play } = library;
   useEffect(() => {
     const known = knownSongs.current;
@@ -294,6 +302,10 @@ export default function App() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "n" && libraryAvailable()) {
+        e.preventDefault();
+        newChat();
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
         e.preventDefault();
         void openFiles();
@@ -322,7 +334,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [openFiles, exportSong, source, chatOpen, panelTab]);
+  }, [openFiles, exportSong, source, chatOpen, panelTab, newChat]);
 
   return (
     <div
@@ -339,6 +351,7 @@ export default function App() {
           onExport={exportSong}
           onHistory={(id, back) => void history(id, back)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onNewChat={newChat}
         />
       )}
       <PanelToggle

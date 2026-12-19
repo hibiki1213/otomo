@@ -32,6 +32,8 @@ type MenuState = { x: number; y: number } & (
   | { kind: "project"; project: ProjectRecord }
   /** The list itself, away from any entry. */
   | { kind: "list" }
+  /** The + by the search box: what to start. */
+  | { kind: "add" }
 );
 
 /** Projects folded shut, remembered across launches. */
@@ -64,6 +66,7 @@ export default function Sidebar({
   onExport,
   onHistory,
   onOpenSettings,
+  onNewChat,
 }: {
   library: SongLibrary;
   /** Whether the current song is sounding, for the row indicator. */
@@ -74,6 +77,8 @@ export default function Sidebar({
   /** Undo (back) or redo a song's last change. */
   onHistory: (songId: number, back: boolean) => void;
   onOpenSettings: () => void;
+  /** Back to the blank chat of the launch screen. */
+  onNewChat: () => void;
 }) {
   const { t } = useI18n();
   // Installed and waiting for a restart: worth a mark on the way to Settings.
@@ -271,9 +276,19 @@ export default function Sidebar({
         />
         <button
           className="icon-btn"
-          title={t.sidebar.openFiles}
-          aria-label={t.sidebar.openFiles}
-          onClick={() => void library.openFiles()}
+          title={t.sidebar.add}
+          aria-label={t.sidebar.add}
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === "add"}
+          onClick={(e) => {
+            if (menu?.kind === "add") {
+              setMenu(null);
+              return;
+            }
+            const r = e.currentTarget.getBoundingClientRect();
+            // Right edge under the button's, as menus from a corner button open.
+            setMenu({ kind: "add", x: Math.max(8, r.right - 200), y: r.bottom + 4 });
+          }}
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" aria-hidden>
             <path d="M12 5.5v13M5.5 12h13" />
@@ -351,6 +366,28 @@ export default function Sidebar({
 
       {menu && (
         <div ref={menuRef} className="context-menu" style={{ left: menu.x, top: menu.y }}>
+          {menu.kind === "add" && (
+            <>
+              <button
+                onClick={() => {
+                  setMenu(null);
+                  onNewChat();
+                }}
+              >
+                <span>{t.sidebar.newChat}</span>
+                <span className="context-menu-key">⌘N</span>
+              </button>
+              <button
+                onClick={() => {
+                  setMenu(null);
+                  void library.openFiles();
+                }}
+              >
+                <span>{t.sidebar.openMidi}</span>
+                <span className="context-menu-key">⌘O</span>
+              </button>
+            </>
+          )}
           {menu.kind === "list" && (
             <button
               onClick={() => {

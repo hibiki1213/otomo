@@ -756,6 +756,18 @@ button:focus-visible,
   color: var(--text);
 }
 
+/* An item with its shortcut at the right edge. */
+.context-menu button:has(.context-menu-key) {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.context-menu-key {
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+}
+
 .context-menu button:hover {
   background: var(--accent);
   color: var(--accent-ink);
