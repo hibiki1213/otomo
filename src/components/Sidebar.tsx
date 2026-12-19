@@ -3,7 +3,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import ClaudeConnection from "@/components/ClaudeConnection";
 import { useI18n } from "@/lib/i18n";
 import type { Messages } from "@/locales/en";
-import type { SongRecord } from "@/lib/songsApi";
+import type { ProjectRecord, SongRecord } from "@/lib/songsApi";
 import type { SongLibrary } from "@/lib/useSongLibrary";
 import { useUpdater } from "@/lib/updater";
 
@@ -27,10 +27,33 @@ function lengthLabel(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-interface MenuState {
-  song: SongRecord;
-  x: number;
-  y: number;
+type MenuState = { x: number; y: number } & (
+  | { kind: "song"; song: SongRecord; /** Showing the projects to move it to. */ moving?: boolean }
+  | { kind: "project"; project: ProjectRecord }
+  /** The list itself, away from any entry. */
+  | { kind: "list" }
+);
+
+/** Projects folded shut, remembered across launches. */
+const COLLAPSED_KEY = "otomo.sidebar.collapsedProjects";
+
+function loadCollapsed(): Set<number> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((n): n is number => typeof n === "number") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function MoreIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <circle cx="6" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="18" cy="12" r="1.6" />
+    </svg>
+  );
 }
 
 export default function Sidebar({
@@ -57,6 +80,17 @@ export default function Sidebar({
   const updateReady = useUpdater().status.phase === "ready";
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
+  const [renamingProject, setRenamingProject] = useState<number | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<number>>(loadCollapsed);
+
+  const setFolded = (id: number, folded: boolean) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (folded) next.add(id);
+      else next.delete(id);
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+      return next;
+    });
 
   const menuRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -81,9 +115,26 @@ export default function Sidebar({
     };
   }, [menu]);
 
-  const { songs, query, setQuery, current } = library;
+  const { songs, projects, query, setQuery, current } = library;
+  const searching = query.trim() !== "";
+  const known = new Set(projects.map((p) => p.id));
   const favorites = songs.filter((s) => s.favorite);
-  const rest = songs.filter((s) => !s.favorite);
+  // A project shows all its songs, favorites too; while searching, only the
+  // projects with a match.
+  const groups = projects
+    .map((project) => ({ project, songs: songs.filter((s) => s.projectId === project.id) }))
+    .filter((g) => !searching || g.songs.length > 0);
+  const rest = songs.filter((s) => !s.favorite && (s.projectId == null || !known.has(s.projectId)));
+
+  /** Start a project (with a song in it, from the song's menu) and name it. */
+  const startProject = async (withSong?: number) => {
+    // An empty project would be hidden by the search it was made during.
+    if (withSong === undefined) setQuery("");
+    const project = await library.createProject(t.sidebar.untitledProject, withSong);
+    if (!project) return;
+    setFolded(project.id, false);
+    setRenamingProject(project.id);
+  };
 
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -106,7 +157,7 @@ export default function Sidebar({
         onDoubleClick={() => setRenaming(song.id)}
         onContextMenu={(e) => {
           e.preventDefault();
-          setMenu({ song, x: e.clientX, y: e.clientY });
+          setMenu({ kind: "song", song, x: e.clientX, y: e.clientY });
         }}
       >
         <span className={`song-state${playing && current?.id === song.id ? " playing" : ""}`}>
@@ -138,22 +189,72 @@ export default function Sidebar({
       </button>
       {/* The context menu, for those who don't think to right-click. */}
       <button
-        className={`song-more${current?.id === song.id ? " current" : ""}${menu?.song.id === song.id ? " open" : ""}`}
+        className={`song-more${current?.id === song.id ? " current" : ""}${menu?.kind === "song" && menu.song.id === song.id ? " open" : ""}`}
         title={t.sidebar.more}
         aria-label={t.sidebar.more}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ song, x: r.left, y: r.bottom + 4 });
+          setMenu({ kind: "song", song, x: r.left, y: r.bottom + 4 });
         }}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <circle cx="6" cy="12" r="1.6" />
-          <circle cx="12" cy="12" r="1.6" />
-          <circle cx="18" cy="12" r="1.6" />
-        </svg>
+        <MoreIcon />
       </button>
     </li>
   );
+
+  const group = ({ project, songs: inside }: { project: ProjectRecord; songs: SongRecord[] }) => {
+    // A search opens every project with a match.
+    const open = searching || !collapsed.has(project.id);
+    return (
+      <section key={project.id} className="project">
+        <div className="project-item">
+          <button
+            className="project-row"
+            aria-expanded={open}
+            onClick={() => !searching && setFolded(project.id, open)}
+            onDoubleClick={() => setRenamingProject(project.id)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ kind: "project", project, x: e.clientX, y: e.clientY });
+            }}
+          >
+            <svg className="project-chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+              <path d="M3.5 2 7 5 3.5 8" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {renamingProject === project.id ? (
+              <RenameField
+                value={project.name}
+                onDone={(name) => {
+                  setRenamingProject(null);
+                  if (name && name !== project.name) void library.renameProject(project.id, name);
+                }}
+              />
+            ) : (
+              <span className="project-name">{project.name}</span>
+            )}
+            <span className="project-count">{inside.length}</span>
+          </button>
+          <button
+            className={`song-more${menu?.kind === "project" && menu.project.id === project.id ? " open" : ""}`}
+            title={t.sidebar.more}
+            aria-label={t.sidebar.more}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ kind: "project", project, x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            <MoreIcon />
+          </button>
+        </div>
+        {open &&
+          (inside.length > 0 ? (
+            <ul className="project-songs">{inside.map(row)}</ul>
+          ) : (
+            <p className="project-empty">{t.sidebar.projectEmpty}</p>
+          ))}
+      </section>
+    );
+  };
 
   return (
     <aside className="sidebar" style={{ width }}>
@@ -180,8 +281,16 @@ export default function Sidebar({
         </button>
       </div>
 
-      <nav className="sidebar-list">
-        {songs.length === 0 && (
+      <nav
+        className="sidebar-list"
+        onContextMenu={(e) => {
+          // An entry's own menu comes first.
+          if (e.defaultPrevented) return;
+          e.preventDefault();
+          setMenu({ kind: "list", x: e.clientX, y: e.clientY });
+        }}
+      >
+        {songs.length === 0 && groups.length === 0 && (
           <p className="sidebar-empty">
             {query ? t.sidebar.noMatches : t.sidebar.empty}
           </p>
@@ -192,9 +301,27 @@ export default function Sidebar({
             <ul>{favorites.map(row)}</ul>
           </>
         )}
+        {groups.length > 0 && (
+          <>
+            <div className="sidebar-head-row">
+              <h2 className="sidebar-head">{t.sidebar.projects}</h2>
+              <button
+                className="sidebar-head-add"
+                title={t.sidebar.newProject}
+                aria-label={t.sidebar.newProject}
+                onClick={() => void startProject()}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+                  <path d="M12 5.5v13M5.5 12h13" />
+                </svg>
+              </button>
+            </div>
+            {groups.map(group)}
+          </>
+        )}
         {rest.length > 0 && (
           <>
-            {favorites.length > 0 && <h2 className="sidebar-head">{t.sidebar.library}</h2>}
+            {(favorites.length > 0 || groups.length > 0) && <h2 className="sidebar-head">{t.sidebar.library}</h2>}
             <ul>{rest.map(row)}</ul>
           </>
         )}
@@ -224,70 +351,145 @@ export default function Sidebar({
 
       {menu && (
         <div ref={menuRef} className="context-menu" style={{ left: menu.x, top: menu.y }}>
-          <button
-            onClick={() => {
-              setRenaming(menu.song.id);
-              setMenu(null);
-            }}
-          >
-            {t.sidebar.rename}
-          </button>
-          <button
-            onClick={() => {
-              void library.toggleFavorite(menu.song);
-              setMenu(null);
-            }}
-          >
-            {menu.song.favorite ? t.sidebar.unfavorite : t.sidebar.favorite}
-          </button>
-          {menu.song.canUndo && (
+          {menu.kind === "list" && (
             <button
               onClick={() => {
-                onHistory(menu.song.id, true);
+                void startProject();
                 setMenu(null);
               }}
             >
-              {t.sidebar.undoEdit}
+              {t.sidebar.newProject}
             </button>
           )}
-          {menu.song.canRedo && (
-            <button
-              onClick={() => {
-                onHistory(menu.song.id, false);
-                setMenu(null);
-              }}
-            >
-              {t.sidebar.redoEdit}
-            </button>
+          {menu.kind === "project" && (
+            <>
+              <button
+                onClick={() => {
+                  setRenamingProject(menu.project.id);
+                  setMenu(null);
+                }}
+              >
+                {t.sidebar.rename}
+              </button>
+              <div className="context-sep" />
+              <button
+                className="danger"
+                onClick={() => {
+                  void library.deleteProject(menu.project.id);
+                  setMenu(null);
+                }}
+              >
+                {t.sidebar.deleteProject}
+              </button>
+            </>
           )}
-          <button
-            onClick={() => {
-              onExport(menu.song);
-              setMenu(null);
-            }}
-          >
-            {t.sidebar.exportScore}
-          </button>
-          {menu.song.sourcePath && (
-            <button
-              onClick={() => {
-                void revealItemInDir(menu.song.sourcePath!).catch(() => undefined);
-                setMenu(null);
-              }}
-            >
-              {t.sidebar.showInFinder}
-            </button>
+          {menu.kind === "song" && menu.moving && (
+            <>
+              {projects.map((p) => (
+                <button
+                  key={p.id}
+                  role="menuitemradio"
+                  aria-checked={menu.song.projectId === p.id}
+                  onClick={() => {
+                    if (menu.song.projectId !== p.id) void library.moveToProject(menu.song.id, p.id);
+                    setMenu(null);
+                  }}
+                >
+                  {p.name}
+                </button>
+              ))}
+              {projects.length > 0 && <div className="context-sep" />}
+              <button
+                onClick={() => {
+                  void startProject(menu.song.id);
+                  setMenu(null);
+                }}
+              >
+                {t.sidebar.newProject}
+              </button>
+              {menu.song.projectId != null && (
+                <button
+                  onClick={() => {
+                    void library.moveToProject(menu.song.id, null);
+                    setMenu(null);
+                  }}
+                >
+                  {t.sidebar.removeFromProject}
+                </button>
+              )}
+            </>
           )}
-          <div className="context-sep" />
-          <button
-            className="danger"
-            onClick={() => {
-              void library.remove(menu.song.id);
-              setMenu(null);
-            }}
-          >
-            {t.sidebar.remove}
-          </button>
+          {menu.kind === "song" && !menu.moving && (
+            <>
+              <button
+                onClick={() => {
+                  setRenaming(menu.song.id);
+                  setMenu(null);
+                }}
+              >
+                {t.sidebar.rename}
+              </button>
+              <button
+                onClick={() => {
+                  void library.toggleFavorite(menu.song);
+                  setMenu(null);
+                }}
+              >
+                {menu.song.favorite ? t.sidebar.unfavorite : t.sidebar.favorite}
+              </button>
+              <button className="submenu" onClick={() => setMenu({ ...menu, moving: true })}>
+                {t.sidebar.moveToProject}
+              </button>
+              {menu.song.canUndo && (
+                <button
+                  onClick={() => {
+                    onHistory(menu.song.id, true);
+                    setMenu(null);
+                  }}
+                >
+                  {t.sidebar.undoEdit}
+                </button>
+              )}
+              {menu.song.canRedo && (
+                <button
+                  onClick={() => {
+                    onHistory(menu.song.id, false);
+                    setMenu(null);
+                  }}
+                >
+                  {t.sidebar.redoEdit}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  onExport(menu.song);
+                  setMenu(null);
+                }}
+              >
+                {t.sidebar.exportScore}
+              </button>
+              {menu.song.sourcePath && (
+                <button
+                  onClick={() => {
+                    void revealItemInDir(menu.song.sourcePath!).catch(() => undefined);
+                    setMenu(null);
+                  }}
+                >
+                  {t.sidebar.showInFinder}
+                </button>
+              )}
+              <div className="context-sep" />
+              <button
+                className="danger"
+                onClick={() => {
+                  void library.remove(menu.song.id);
+                  setMenu(null);
+                }}
+              >
+                {t.sidebar.remove}
+              </button>
+            </>
+          )}
         </div>
       )}
     </aside>

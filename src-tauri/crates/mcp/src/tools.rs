@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::control;
 use crate::edit_tools;
 use crate::fetch::{self, Fetched};
-use crate::library::{data_dir, Library, Song};
+use crate::library::{data_dir, Library, Project, Song};
 use crate::pending;
 use crate::picture;
 use crate::rpc::{need_i64, need_str, opt_i64, opt_str, Handler, Reply, Tool};
@@ -42,12 +42,30 @@ impl Handler for Server {
         vec![
             Tool {
                 name: "list_songs",
-                description: "List the songs in the Otomo library. Use song_id with the other tools.",
+                description: "List the songs in the Otomo library, with the project each one is in. \
+                              Use song_id with the other tools.",
                 schema: json!({
                     "type": "object",
                     "properties": {
-                        "query": { "type": "string", "description": "Filter by part of the title" }
+                        "query": { "type": "string", "description": "Filter by part of the title" },
+                        "project": { "type": "string", "description": "Only the songs in this project (name or id)" }
                     }
+                }),
+            },
+            Tool {
+                name: "list_projects",
+                description: PROJECTS_ARE_ONE_SOUNDTRACK_LIST,
+                schema: json!({ "type": "object", "properties": {} }),
+            },
+            Tool {
+                name: "get_project",
+                description: PROJECTS_ARE_ONE_SOUNDTRACK_GET,
+                schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "project": { "type": "string", "description": "Name or id from list_projects" }
+                    },
+                    "required": ["project"]
                 }),
             },
             Tool {
@@ -70,7 +88,8 @@ impl Handler for Server {
                         "url": { "type": "string", "description": "URL of the file itself (http / https)" },
                         "title": { "type": "string", "description": "Title for the imported song (defaults to the score's title or the file name)" },
                         "pages": { "type": "string", "description": "Pages of a PDF to read: \"1-2\" (default), \"3\", etc." },
-                        "offset": { "type": "integer", "description": "Character position to start from when reading the rest of a text" }
+                        "offset": { "type": "integer", "description": "Character position to start from when reading the rest of a text" },
+                        "project": { "type": "string", "description": PROJECT_ARG }
                     },
                     "required": ["url"]
                 }),
@@ -187,7 +206,7 @@ impl Handler for Server {
             },
         ]
         .into_iter()
-        .chain(edit_tools::tools())
+        .chain(edit_tools::tools().into_iter().map(with_projects))
         .collect()
     }
 
@@ -199,18 +218,76 @@ impl Handler for Server {
     }
 }
 
+/// What a project is for, where Claude first meets one.
+const PROJECTS_ARE_ONE_SOUNDTRACK_LIST: &str = "List the projects in the library. A project is a set of songs made to \
+    belong together: the soundtrack of one game (title, field, battle, ending…), or the cues of one film or video. \
+    Songs in one project are meant to sound like one soundtrack. Look at a project's songs with get_project.";
+
+const PROJECTS_ARE_ONE_SOUNDTRACK_GET: &str = "The songs of one project, with each one's key, tempo, time signature, \
+    length and instruments. Songs in a project are meant to sound like one soundtrack. Before writing a new song for \
+    it, or reworking one of its songs, read this, then the songs it should echo (get_song, harmony, read_bars), and \
+    keep what makes them one set: shared themes and motifs (a main theme that returns, varied, in other cues), keys \
+    that relate to each other, and a common palette of instruments, while giving each song its own role.";
+
+const PROJECT_ARG: &str = "Put the new song in this project (name or id from list_projects); a name not in use starts \
+    a new project. Use it when the song is one of a set, such as another cue for the same game or video.";
+
+/// `create_song` is written in `edit_tools`; the project argument, which
+/// only decides where the new song is filed, is added here.
+fn with_projects(mut tool: Tool) -> Tool {
+    if tool.name != "create_song" {
+        return tool;
+    }
+    tool.description = format!(
+        "{} With project, the new song joins a set of songs that should sound like one soundtrack: before writing \
+         it, read the project's songs with get_project and reuse their themes, key relationships and \
+         instrumentation. With from_song_id, the copy joins the original's project unless project names another.",
+        tool.description
+    )
+    .leak();
+    if let Some(props) = tool.schema.get_mut("properties").and_then(Value::as_object_mut) {
+        props.insert("project".into(), json!({ "type": "string", "description": PROJECT_ARG }));
+    }
+    tool
+}
+
+/// The project a new song should go in: the one asked for (started if it is
+/// new), else, for a copy, the original's.
+fn project_for_new_song(library: &Library, args: &Value) -> Result<Option<Project>, String> {
+    if let Some(name) = opt_str(args, "project").filter(|p| !p.trim().is_empty()) {
+        return library.find_or_start_project(&name).map(Some);
+    }
+    match opt_i64(args, "from_song_id") {
+        Some(from) => Ok(library.get(from).ok().and_then(|s| s.project)),
+        None => Ok(None),
+    }
+}
+
 /// Every tool that answers in words alone.
 fn answer(name: &str, args: &Value) -> Result<String, String> {
     let dir = data_dir()?;
     match name {
         "list_songs" => {
             let library = Library::open(&dir)?;
-            Ok(list_songs(&library, opt_str(args, "query").as_deref())?)
+            let project = match opt_str(args, "project").filter(|p| !p.trim().is_empty()) {
+                Some(wanted) => Some(library.find_project(&wanted)?.ok_or_else(|| no_project(&wanted))?),
+                None => None,
+            };
+            Ok(list_songs(&library, opt_str(args, "query").as_deref(), project.as_ref())?)
+        }
+        "list_projects" => list_projects(&Library::open(&dir)?),
+        "get_project" => {
+            let library = Library::open(&dir)?;
+            let wanted = need_str(args, "project")?;
+            let project = library.find_project(wanted)?.ok_or_else(|| no_project(wanted))?;
+            get_project(&library, &dir, &project)
         }
         "get_song" => {
             let library = Library::open(&dir)?;
             let (song, score) = load(&library, &dir, need_i64(args, "song_id")?)?;
-            Ok(describe(&song, &score) + &edit_tools::describe_staged(&dir, &song).unwrap_or_default())
+            Ok(describe(&song, &score)
+                + &siblings(&library, &song)?
+                + &edit_tools::describe_staged(&dir, &song).unwrap_or_default())
         }
         "read_bars" => {
             let library = Library::open(&dir)?;
@@ -282,6 +359,18 @@ fn answer(name: &str, args: &Value) -> Result<String, String> {
             control::stop(&dir)?;
             Ok("Stopped playback.".into())
         }
+        "create_song" => {
+            let mut library = Library::open(&dir)?;
+            let project = project_for_new_song(&library, args)?;
+            if let Some(project) = &project {
+                library.put_new_songs_in(project);
+            }
+            let reply = edit_tools::call(name, args, &library, &dir)?;
+            Ok(match project {
+                Some(p) => format!("{reply}\nIt is in the project \"{}\" (project id {}).", p.name, p.id),
+                None => reply,
+            })
+        }
         other if edit_tools::is_edit(other) => {
             let library = Library::open(&dir)?;
             edit_tools::call(other, args, &library, &dir)
@@ -308,7 +397,7 @@ fn download(dir: &std::path::Path, args: &Value) -> Result<Reply, String> {
             // Checked before it is stored, so a broken file never reaches the library.
             let score = Score::parse(&bytes).map_err(|e| format!("Could not read the file as MIDI: {e}"))?;
             let title = named.or_else(|| fetch::title_from(url)).unwrap_or_else(|| "Downloaded song".into());
-            import(dir, &title, &bytes, &score, url, &[])
+            import(dir, args, &title, &bytes, &score, url, &[])
         }
         Fetched::MusicXml(bytes) => {
             let read = read_musicxml(&bytes)?;
@@ -319,7 +408,7 @@ fn download(dir: &std::path::Path, args: &Value) -> Result<Reply, String> {
                 .or(read.title)
                 .or_else(|| fetch::title_from(url))
                 .unwrap_or_else(|| "Downloaded song".into());
-            import(dir, &title, &smf, &score, url, &read.remarks)
+            import(dir, args, &title, &smf, &score, url, &read.remarks)
         }
         Fetched::Pdf(bytes) => {
             let (first, last) = page_range(args)?;
@@ -361,14 +450,23 @@ const READ_BY_EYE: &str = "Read it and transcribe it.\n\
 
 fn import(
     dir: &std::path::Path,
+    args: &Value,
     title: &str,
     smf: &[u8],
     score: &Score,
     url: &str,
     remarks: &[String],
 ) -> Result<Reply, String> {
-    let song = Library::open(dir)?.create(title, smf)?;
+    let mut library = Library::open(dir)?;
+    let project = project_for_new_song(&library, args)?;
+    if let Some(project) = &project {
+        library.put_new_songs_in(project);
+    }
+    let song = library.create(title, smf)?;
     let mut text = format!("Imported as \"{}\" (song_id {}, source {url}).\n", song.title, song.id);
+    if let Some(p) = &project {
+        text.push_str(&format!("It is in the project \"{}\" (project id {}).\n", p.name, p.id));
+    }
     for remark in remarks {
         text.push_str(&format!("Note: {remark}\n"));
     }
@@ -412,26 +510,111 @@ fn clock(seconds: f64) -> String {
     format!("{}:{:02}", seconds as u64 / 60, seconds as u64 % 60)
 }
 
-fn list_songs(library: &Library, query: Option<&str>) -> Result<String, String> {
-    let songs = library.list(query, MAX_SONGS)?;
+fn no_project(wanted: &str) -> String {
+    format!("There is no project \"{wanted}\". Check with list_projects.")
+}
+
+fn list_songs(library: &Library, query: Option<&str>, project: Option<&Project>) -> Result<String, String> {
+    let songs = library.list(query, project.map(|p| p.id), MAX_SONGS)?;
     if songs.is_empty() {
-        return Ok(match query {
-            Some(q) => format!("No songs match \"{q}\"."),
-            None => "The library is empty. Songs are added when a MIDI file is opened in Otomo.".into(),
+        return Ok(match (query, project) {
+            (Some(q), _) => format!("No songs match \"{q}\"."),
+            (None, Some(p)) => format!("The project \"{}\" has no songs yet.", p.name),
+            (None, None) => "The library is empty. Songs are added when a MIDI file is opened in Otomo.".into(),
         });
     }
     let mut out = String::from("song_id  length tracks    title\n");
     for s in &songs {
         out.push_str(&format!(
-            "{:<8} {:<6} {:<9} {}{}\n",
+            "{:<8} {:<6} {:<9} {}{}{}\n",
             s.id,
             if s.duration > 0.0 { clock(s.duration) } else { "-".into() },
             if s.track_count > 0 { s.track_count.to_string() } else { "-".into() },
             if s.favorite { "★ " } else { "" },
             s.title,
+            match (&s.project, project) {
+                (Some(p), None) => format!("  [project: {}]", p.name),
+                _ => String::new(),
+            },
         ));
     }
     Ok(out)
+}
+
+fn list_projects(library: &Library) -> Result<String, String> {
+    let projects = library.projects()?;
+    if projects.is_empty() {
+        return Ok("There are no projects yet. Start one by giving create_song a project name.".into());
+    }
+    let mut out = String::from("project_id  songs  name\n");
+    for (p, count) in &projects {
+        out.push_str(&format!("{:<11} {:<6} {}\n", p.id, count, p.name));
+    }
+    Ok(out)
+}
+
+/// A project's songs side by side: what a new one has to fit with.
+fn get_project(library: &Library, dir: &std::path::Path, project: &Project) -> Result<String, String> {
+    let songs = library.list(None, Some(project.id), MAX_SONGS)?;
+    let mut out = format!("Project \"{}\" (project id {}): ", project.name, project.id);
+    if songs.is_empty() {
+        out.push_str("no songs yet.\n");
+        return Ok(out);
+    }
+    out.push_str(&format!(
+        "{} {}. Keep them sounding like one soundtrack.\n\n",
+        songs.len(),
+        if songs.len() == 1 { "song" } else { "songs" }
+    ));
+    out.push_str("song_id  key            tempo     time  bars  length title\n");
+    for song in &songs {
+        // A song that can't be read is still listed, so the set is complete.
+        let Ok(score) = pending::current(library, dir, song) else {
+            out.push_str(&format!("{:<8} (could not be read)  {}\n", song.id, song.title));
+            continue;
+        };
+        let bars = score.bars();
+        let (lo, hi) = score.bpm_range();
+        out.push_str(&format!(
+            "{:<8} {:<14} {:<9} {:<5} {:<5} {:<6} {}\n",
+            song.id,
+            score.key_signatures.first().map(|k| k.name()).unwrap_or_else(|| "-".into()),
+            if lo == hi { format!("{lo}") } else { format!("{lo}–{hi}") },
+            bars.spans.first().map(|s| format!("{}/{}", s.numerator, s.denominator)).unwrap_or_else(|| "-".into()),
+            bars.count,
+            clock(score.duration()),
+            song.title,
+        ));
+        let parts: Vec<String> = score.tracks.iter().take(MAX_TRACKS).map(track_label).collect();
+        if !parts.is_empty() {
+            out.push_str(&format!("         instruments: {}\n", parts.join(", ")));
+        }
+    }
+    Ok(out)
+}
+
+/// For a song in a project: the rest of the set, so a change keeps it fitting.
+fn siblings(library: &Library, song: &Song) -> Result<String, String> {
+    let Some(project) = &song.project else {
+        return Ok(String::new());
+    };
+    let others: Vec<String> = library
+        .list(None, Some(project.id), MAX_SONGS)?
+        .into_iter()
+        .filter(|s| s.id != song.id)
+        .map(|s| format!("{} (song_id {})", s.title, s.id))
+        .collect();
+    Ok(if others.is_empty() {
+        format!("\nProject: \"{}\" (project id {}), its only song so far.\n", project.name, project.id)
+    } else {
+        format!(
+            "\nProject: \"{}\" (project id {}), with {}. They are meant to sound like one soundtrack; \
+             see get_project before changing its character.\n",
+            project.name,
+            project.id,
+            others.join(", ")
+        )
+    })
 }
 
 fn describe(song: &Song, score: &Score) -> String {
@@ -648,3 +831,65 @@ fn track_label(track: &otomo_score::Track) -> String {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::test_library;
+
+    #[test]
+    fn create_song_offers_a_project() {
+        let tools = Server.tools();
+        let create = tools.iter().find(|t| t.name == "create_song").unwrap();
+        assert!(create.schema["properties"]["project"].is_object());
+        assert!(create.description.contains("get_project"));
+        // The rest of create_song is as edit_tools wrote it.
+        assert!(create.schema["properties"]["from_song_id"].is_object());
+        for name in ["list_projects", "get_project"] {
+            let tool = tools.iter().find(|t| t.name == name).unwrap();
+            assert!(tool.description.contains("one soundtrack"), "{name} says what a project is for");
+        }
+    }
+
+    #[test]
+    fn a_projects_songs_are_shown_side_by_side() {
+        let (dir, mut lib) = test_library("tools", true);
+        let film = lib.find_or_start_project("Short film").unwrap();
+        lib.put_new_songs_in(&film);
+        let mut score = Score::blank(90.0, 3, 4);
+        score.set_key(-1, true).unwrap();
+        let opening = lib.create("Opening", &score.to_smf().unwrap()).unwrap();
+        let chase = lib.create("Chase", &Score::blank(150.0, 4, 4).to_smf().unwrap()).unwrap();
+
+        let text = get_project(&lib, &dir, &film).unwrap();
+        assert!(text.contains("Project \"Short film\""), "{text}");
+        assert!(text.contains("2 songs"), "{text}");
+        assert!(text.contains("Opening") && text.contains("Chase"), "{text}");
+        assert!(text.contains("3/4") && text.contains("150"), "{text}");
+
+        let about = siblings(&lib, &lib.get(opening.id).unwrap()).unwrap();
+        assert!(about.contains("Chase (song_id"), "{about}");
+        assert!(!about.contains("Opening"), "a song is not its own sibling: {about}");
+
+        let listed = list_songs(&lib, None, None).unwrap();
+        assert!(listed.contains("[project: Short film]"), "{listed}");
+        assert!(list_projects(&lib).unwrap().contains("Short film"));
+        let _ = chase;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_joins_the_originals_project_unless_told_otherwise() {
+        let (dir, mut lib) = test_library("copy", true);
+        let game = lib.find_or_start_project("Game").unwrap();
+        lib.put_new_songs_in(&game);
+        let field = lib.create("Field", b"MThd-f").unwrap();
+
+        let copy = json!({ "title": "Field (night)", "from_song_id": field.id });
+        assert_eq!(project_for_new_song(&lib, &copy).unwrap(), Some(game.clone()));
+        let elsewhere = json!({ "title": "x", "from_song_id": field.id, "project": "Trailer" });
+        assert_eq!(project_for_new_song(&lib, &elsewhere).unwrap().map(|p| p.name), Some("Trailer".into()));
+        assert_eq!(project_for_new_song(&lib, &json!({ "title": "y" })).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

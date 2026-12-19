@@ -4,6 +4,8 @@ import type { SongInfo } from "./song";
 import type { SongSource } from "@/components/Player";
 import {
   applyPending,
+  createProject,
+  deleteProject,
   discardPending,
   getSong,
   importSong,
@@ -13,16 +15,20 @@ import {
   redoSong,
   undoSong,
   libraryAvailable,
+  listProjects,
   listSongs,
   pickMidiFiles,
   removeSong,
+  renameProject,
   renameSong,
   setSongFavorite,
+  setSongProject,
   songData,
   songPlayed,
   type PasteRequest,
   type PasteResult,
   type PendingEdit,
+  type ProjectRecord,
   type SongRecord,
   type Stepped,
 } from "./songsApi";
@@ -33,6 +39,7 @@ import {
  */
 export function useSongLibrary() {
   const [songs, setSongs] = useState<SongRecord[]>([]);
+  const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<SongRecord | null>(null);
   const [source, setSource] = useState<SongSource | null>(null);
@@ -47,8 +54,10 @@ export function useSongLibrary() {
   const refresh = useCallback(async (q = ""): Promise<SongRecord[]> => {
     if (!libraryAvailable()) return [];
     try {
-      const list = await listSongs(q);
+      // Projects come along every time, since Claude can start one too.
+      const [list, sets] = await Promise.all([listSongs(q), listProjects()]);
       setSongs(list);
+      setProjects(sets);
       return list;
     } catch (e) {
       console.error("song library", e);
@@ -168,8 +177,27 @@ export function useSongLibrary() {
     [current?.id, query, refresh]
   );
 
+  /** Run a project change, then re-read the list; errors go to the banner. */
+  const changeProjects = useCallback(
+    async <T,>(run: () => Promise<T>): Promise<T | null> => {
+      let result: T | null = null;
+      try {
+        result = await run();
+      } catch (e) {
+        console.error(e);
+        setError(String(e));
+      }
+      const list = await refresh(query);
+      // The song on screen keeps its entry in step (its project changed).
+      setCurrent((c) => (c ? (list.find((s) => s.id === c.id) ?? c) : c));
+      return result;
+    },
+    [query, refresh]
+  );
+
   return {
     songs,
+    projects,
     query,
     setQuery,
     current,
@@ -288,6 +316,28 @@ export function useSongLibrary() {
     rename: useCallback(
       (id: number, title: string) => mutate(id, () => renameSong(id, title)),
       [mutate]
+    ),
+    /** Start a project, optionally with a song already in it. */
+    createProject: useCallback(
+      (name: string, withSong?: number) =>
+        changeProjects(async () => {
+          const project = await createProject(name);
+          if (withSong !== undefined) await setSongProject(withSong, project.id);
+          return project;
+        }),
+      [changeProjects]
+    ),
+    renameProject: useCallback(
+      (id: number, name: string) => changeProjects(() => renameProject(id, name)),
+      [changeProjects]
+    ),
+    deleteProject: useCallback(
+      (id: number) => changeProjects(() => deleteProject(id)),
+      [changeProjects]
+    ),
+    moveToProject: useCallback(
+      (songId: number, project: number | null) => changeProjects(() => setSongProject(songId, project)),
+      [changeProjects]
     ),
     toggleFavorite: useCallback(
       (s: SongRecord) => mutate(s.id, () => setSongFavorite(s.id, !s.favorite)),
