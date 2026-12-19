@@ -1,6 +1,7 @@
 import ReviewBar from "@/components/ReviewBar";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import BriefMenu from "@/components/BriefMenu";
 import ChatMarkdown from "@/components/ChatMarkdown";
 import PanelToggle from "@/components/PanelToggle";
 import {
@@ -14,9 +15,11 @@ import {
   loginClaude,
   runningConversations,
   sendChat,
+  setConversationBrief,
   setConversationEffort,
   setConversationModel,
   stopChat,
+  type Brief,
   type ChatStatus,
   type Conversation,
   type Effort,
@@ -232,6 +235,8 @@ export default function ChatPanel({
   const [draft, setDraft] = useState("");
   const [newModel, setNewModel] = useState<string | null>(() => recall(MODEL_KEY));
   const [newEffort, setNewEffort] = useState<Effort | null>(recallEffort);
+  // What the next new conversation's music is for; each conversation keeps its own.
+  const [newBrief, setNewBrief] = useState<Brief | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -376,6 +381,7 @@ export default function ChatPanel({
   const model = active ? active.model : newModel;
   const effort = active ? active.effort : newEffort;
   const effortOn = takesEffort(model);
+  const brief = active ? active.brief : newBrief;
   const busy = activeId != null && running.has(activeId);
   const song = library.current;
 
@@ -413,7 +419,9 @@ export default function ChatPanel({
         selections,
         model: convId == null ? newModel : null,
         effort: convId == null ? newEffort : null,
+        brief: convId == null ? newBrief : null,
       });
+      if (convId == null) setNewBrief(null);
       setRunning((prev) => new Set(prev).add(conv.id));
       setLive((prev) => ({ ...prev, [conv.id]: prev[conv.id] ?? emptyAssistant() }));
       // Listed before it is selected, or the "was it deleted?" check below
@@ -442,6 +450,19 @@ export default function ChatPanel({
     try {
       await setConversationModel(active.id, value);
       setConvs((prev) => prev.map((c) => (c.id === active.id ? { ...c, model: value } : c)));
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const chooseBrief = async (value: Brief) => {
+    if (!active) {
+      setNewBrief(value);
+      return;
+    }
+    setConvs((prev) => prev.map((c) => (c.id === active.id ? { ...c, brief: value } : c)));
+    try {
+      await setConversationBrief(active.id, value);
     } catch (e) {
       setError(String(e));
     }
@@ -557,6 +578,7 @@ export default function ChatPanel({
       />
       <div className="chat-compose-foot">
         <span className="chat-hint">{t.chat.sendHint}</span>
+        <BriefMenu brief={brief} onChange={(b) => void chooseBrief(b)} />
         <ChipMenu
           title={t.chat.modelTitle}
           label={t.chat.model}
@@ -819,6 +841,15 @@ export default function ChatPanel({
                         }
                       />
                     ))}
+                    {lastShown?.role === "assistant" && lastShown.id > 0 && !lastShown.error && !busy && song && (
+                      <div className="chat-reactions" role="group" aria-label={t.chat.reactionsLabel}>
+                        {t.chat.reactions.map((r) => (
+                          <button key={r} className="chat-reaction" onClick={() => void send(r, false)}>
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -831,7 +862,6 @@ export default function ChatPanel({
                     key={edit.songId}
                     edit={edit}
                     library={library}
-                    previewing={library.source?.staged === true && library.source.id === edit.songId}
                   />
                 ))}
               </div>

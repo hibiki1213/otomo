@@ -381,7 +381,6 @@ export default function App() {
                     compact
                     edit={edit}
                     library={library}
-                    previewing={library.source?.staged === true && library.source.id === edit.songId}
                   />
                 ))}
             </>

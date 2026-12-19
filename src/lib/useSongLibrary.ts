@@ -201,6 +201,23 @@ export function useSongLibrary() {
       },
       [play]
     ),
+    /**
+     * Hear a staged edit against the saved version: the changed stretch
+     * (from a second before it), looped, as it was or as it would be.
+     */
+    compareEdit: useCallback(
+      async (edit: PendingEdit, which: "before" | "after") => {
+        try {
+          const start = Math.max(0, (edit.changedFrom ?? 0) - 1);
+          const range = edit.changedTo != null ? { stopAt: edit.changedTo + 1, loop: true } : undefined;
+          await play(await getSong(edit.songId), start, which === "after", range);
+        } catch (e) {
+          console.error(e);
+          setError(String(e));
+        }
+      },
+      [play]
+    ),
     /** Listen to a staged edit before deciding on it. */
     previewPending: useCallback(
       async (songId: number) => {

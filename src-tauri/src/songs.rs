@@ -501,6 +501,12 @@ pub struct PendingEdit {
     pub title: String,
     /// What the tools did, newest last.
     pub changes: Vec<String>,
+    /// What the edits were for, in Claude's words, newest last.
+    pub intents: Vec<String>,
+    /// Where the staged version first and last differs from the saved one,
+    /// in seconds: what to play to hear the change against the original.
+    pub changed_from: Option<f64>,
+    pub changed_to: Option<f64>,
     pub updated: i64,
 }
 
@@ -526,14 +532,27 @@ pub fn songs_pending(library: State<'_, SongLibrary>) -> Result<Vec<PendingEdit>
         let Ok(song) = get(&db, song_id) else {
             continue;
         };
+        let list = |key: &str| -> Vec<String> {
+            note.get(key)
+                .and_then(serde_json::Value::as_array)
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default()
+        };
+        let saved = db
+            .query_row("SELECT hash FROM songs WHERE id = ?1", params![song_id], |r| r.get::<_, String>(0))
+            .ok()
+            .and_then(|hash| std::fs::read(library.path_for(&hash)).ok());
+        let span = match (saved, std::fs::read(library.pending_path(song_id))) {
+            (Some(old), Ok(new)) => changed_span(&old, &new),
+            _ => None,
+        };
         out.push(PendingEdit {
             song_id,
             title: song.title,
-            changes: note
-                .get("changes")
-                .and_then(serde_json::Value::as_array)
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
-                .unwrap_or_default(),
+            changes: list("changes"),
+            intents: list("intents"),
+            changed_from: span.map(|s| s.0),
+            changed_to: span.map(|s| s.1),
             updated: note.get("updated").and_then(serde_json::Value::as_i64).unwrap_or(0),
         });
     }
@@ -910,5 +929,56 @@ mod tests {
         assert_eq!(names, ["Cello", "Harp"]);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The stretch, in seconds, over which two versions of a song sound
+/// different: from the earliest note one has and the other doesn't, to the
+/// latest such note's end. Tempo changes move notes in time, so they count
+/// too. `None` when the notes are the same (or either file can't be read).
+fn changed_span(old: &[u8], new: &[u8]) -> Option<(f64, f64)> {
+    use std::collections::HashSet;
+    let notes = |bytes: &[u8]| -> Option<HashSet<(usize, u8, u8, i64, i64)>> {
+        let score = otomo_score::Score::parse(bytes).ok()?;
+        let ms = |tick: u32| (score.tick_seconds(tick) * 1000.0).round() as i64;
+        Some(
+            score
+                .tracks
+                .iter()
+                .enumerate()
+                .flat_map(|(t, track)| track.notes.iter().map(move |n| (t, n.key, n.velocity, n.start, n.end())))
+                .map(|(t, key, vel, start, end)| (t, key, vel, ms(start), ms(end)))
+                .collect(),
+        )
+    };
+    let (a, b) = (notes(old)?, notes(new)?);
+    let mut from = i64::MAX;
+    let mut to = i64::MIN;
+    for &(_, _, _, start, end) in a.symmetric_difference(&b) {
+        from = from.min(start);
+        to = to.max(end);
+    }
+    (from <= to).then(|| (from as f64 / 1000.0, to as f64 / 1000.0))
+}
+
+#[cfg(test)]
+mod changed_span_tests {
+    use super::changed_span;
+    use otomo_score::Score;
+
+    fn song(bar2: &str) -> Vec<u8> {
+        let mut score = Score::blank(120.0, 4, 4);
+        score.add_track(0, "Piano", false);
+        score.write_bars(0, 1, 3, &format!("b1 C4@1:1\nb2 {bar2}\nb3 G4@1:1")).unwrap();
+        score.to_smf().unwrap()
+    }
+
+    #[test]
+    fn finds_where_two_versions_differ() {
+        // 120 bpm 4/4: bar 2 is 2–4 s.
+        let (from, to) = changed_span(&song("E4@1:1"), &song("F4@1:1 A4@3:1")).unwrap();
+        assert!((from - 2.0).abs() < 1e-3, "{from}");
+        assert!((to - 3.5).abs() < 1e-3, "{to}");
+        assert_eq!(changed_span(&song("E4@1:1"), &song("E4@1:1")), None);
     }
 }

@@ -4683,3 +4683,99 @@ body.resizing {
     border-color: transparent;
   }
 }
+
+/* Before / After on the review bar: hear the changed stretch both ways. */
+.review-compare {
+  flex: none;
+}
+
+.review.compact .review-compare button {
+  padding: 0 8px;
+}
+
+/* What the music is for: a chip beside the model and effort pickers. */
+.brief-menu .chat-chip-btn.is-set {
+  color: var(--text);
+}
+
+.brief-display {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brief-pop {
+  min-width: 220px;
+}
+
+.brief-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+.brief-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.brief-field input {
+  width: 108px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--seg-track);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.brief-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.brief-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.brief-check input {
+  accent-color: var(--accent);
+}
+
+/* Quick reactions under Claude's latest reply: the next round in one click. */
+.chat-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--c-space-2);
+}
+
+.chat-reaction {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
+  transition: background 0.15s var(--c-ease), color 0.15s var(--c-ease), border-color 0.15s var(--c-ease);
+}
+
+.chat-reaction:hover {
+  background: var(--hover);
+  color: var(--text);
+  border-color: var(--border-strong);
+}

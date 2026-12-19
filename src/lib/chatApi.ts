@@ -8,9 +8,28 @@ export interface Conversation {
   model: string | null;
   /** null = the model's default effort. */
   effort: Effort | null;
+  /** What the music is for, set in the composer. */
+  brief: Brief | null;
   createdAt: number;
   updatedAt: number;
 }
+
+export type Purpose = "game" | "video" | "song" | "sketch";
+
+/** What the music is for and its limits; Claude reads it with every message. */
+export interface Brief {
+  purpose: Purpose | null;
+  /** Seconds. */
+  length: number | null;
+  loop: boolean;
+  /** Seconds at which the music should peak. */
+  peaks: number[];
+}
+
+export const emptyBrief = (): Brief => ({ purpose: null, length: null, loop: false, peaks: [] });
+
+export const briefIsEmpty = (b: Brief | null) =>
+  !b || (b.purpose == null && b.length == null && !b.loop && b.peaks.length === 0);
 
 /** What `claude --effort` accepts, lowest first. */
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -70,6 +89,8 @@ export const setConversationModel = (convId: number, model: string | null) =>
   invoke<void>("chat_set_model", { convId, model });
 export const setConversationEffort = (convId: number, effort: Effort | null) =>
   invoke<void>("chat_set_effort", { convId, effort });
+export const setConversationBrief = (convId: number, brief: Brief | null) =>
+  invoke<void>("chat_set_brief", { convId, brief: briefIsEmpty(brief) ? null : brief });
 
 /** Runs `claude auth login`; false when it was cancelled. Links arrive as `chat://login-url`. */
 export const loginClaude = () => invoke<boolean>("chat_login");
@@ -89,4 +110,6 @@ export const sendChat = (args: {
   selections: { label: string; context: string }[];
   model: string | null;
   effort: Effort | null;
-}) => invoke<Conversation>("chat_send", args);
+  /** Only for a new conversation; an existing one keeps its own. */
+  brief: Brief | null;
+}) => invoke<Conversation>("chat_send", { ...args, brief: briefIsEmpty(args.brief) ? null : args.brief });

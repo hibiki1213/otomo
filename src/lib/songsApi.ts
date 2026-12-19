@@ -30,6 +30,11 @@ export interface PendingEdit {
   title: string;
   /** What the tools did, newest last. */
   changes: string[];
+  /** What the edits were for, in Claude's words, newest last. */
+  intents: string[];
+  /** Seconds where the staged version starts and stops differing from the saved one. */
+  changedFrom: number | null;
+  changedTo: number | null;
   updated: number;
 }
 

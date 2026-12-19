@@ -44,6 +44,11 @@ export const en = {
     label: "Claude's edits",
     changes: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
     more: (n: number) => `and ${n} more`,
+    compare: "Compare before and after",
+    before: "Before",
+    after: "After",
+    beforeTitle: "Loop the changed part as it was",
+    afterTitle: "Loop the changed part as it would be",
   },
 
   sidebar: {
@@ -368,7 +373,7 @@ export const en = {
     starters: [
       "Write an 8-bar lo-fi piano piece",
       "Find a piano score of Debussy's Clair de lune and import it",
-      "Write a bossa nova accompaniment",
+      "Write a looping field theme for an RPG",
     ],
     openMidi: "Open a MIDI file…",
     recent: "Recent",
@@ -381,10 +386,25 @@ export const en = {
 
   chat: {
     auto: "Auto",
+    brief: {
+      label: "Purpose",
+      title: "What this conversation's music is for. Claude shapes its length and form to fit",
+      purpose: "Purpose",
+      none: "Not set",
+      purposes: { game: "Game", video: "Video", song: "Song", sketch: "Sketch" } as Record<"game" | "video" | "song" | "sketch", string>,
+      length: "Length",
+      lengthPlaceholder: "e.g. 2:00",
+      peaks: "Peaks",
+      peaksPlaceholder: "e.g. 0:42, 1:30",
+      loop: "Loop",
+      loopLong: "Loop seamlessly from the end back to the start",
+    },
+    reactionsLabel: "React",
+    reactions: ["Nice, keep going this way", "Brighter", "More wistful", "Simpler", "Bigger"] as string[],
     suggestions: [
       { text: "Write an 8-bar lo-fi piano piece", needsSong: false },
       { text: "Add a bass line that fits this song", needsSong: true },
-      { text: "What are the chords in this song?", needsSong: true },
+      { text: "Make it a little more wistful", needsSong: true },
     ],
     open: "Open Claude (⌘L)",
     openLabel: "Open Claude",

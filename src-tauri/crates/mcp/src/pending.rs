@@ -32,6 +32,8 @@ fn note_path(data_dir: &Path, song_id: i64) -> PathBuf {
 /// What is staged for one song.
 pub struct Staged {
     pub changes: Vec<String>,
+    /// What the edits were for, in Claude's words, newest last.
+    pub intents: Vec<String>,
 }
 
 pub fn staged(data_dir: &Path, song_id: i64) -> Option<Staged> {
@@ -42,12 +44,13 @@ pub fn staged(data_dir: &Path, song_id: i64) -> Option<Staged> {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_else(|| json!({}));
-    let changes = note
-        .get("changes")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
-        .unwrap_or_default();
-    Some(Staged { changes })
+    let list = |key: &str| -> Vec<String> {
+        note.get(key)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default()
+    };
+    Some(Staged { changes: list("changes"), intents: list("intents") })
 }
 
 /// The version to work from: the staged one if it exists, else the library's.
@@ -59,8 +62,9 @@ pub fn current(library: &Library, data_dir: &Path, song: &Song) -> Result<Score,
     Score::parse(&bytes)
 }
 
-/// Stage `score` as the new version of `song`, recording what changed.
-pub fn stage(data_dir: &Path, song: &Song, score: &Score, change: &str) -> Result<String, String> {
+/// Stage `score` as the new version of `song`, recording what changed and,
+/// when given, what the change was for.
+pub fn stage(data_dir: &Path, song: &Song, score: &Score, change: &str, intent: Option<&str>) -> Result<String, String> {
     let dir = dir(data_dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
@@ -71,16 +75,26 @@ pub fn stage(data_dir: &Path, song: &Song, score: &Score, change: &str) -> Resul
     std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
 
-    let mut changes = staged(data_dir, song.id).map(|s| s.changes).unwrap_or_default();
+    let before = staged(data_dir, song.id);
+    let (mut changes, mut intents) = before.map(|s| (s.changes, s.intents)).unwrap_or_default();
     changes.push(change.to_string());
+    // Several tool calls usually serve one aim; say it once.
+    if let Some(intent) = intent.map(str::trim).filter(|i| !i.is_empty()) {
+        if intents.last().map(String::as_str) != Some(intent) {
+            intents.push(intent.to_string());
+        }
+    }
     // The banner shows these; a long session should not grow without bound.
-    if changes.len() > 20 {
-        changes.drain(..changes.len() - 20);
+    for list in [&mut changes, &mut intents] {
+        if list.len() > 20 {
+            list.drain(..list.len() - 20);
+        }
     }
     let note = json!({
         "songId": song.id,
         "title": song.title,
         "changes": changes,
+        "intents": intents,
         "updated": SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
     });
     std::fs::write(note_path(data_dir, song.id), note.to_string()).map_err(|e| e.to_string())?;

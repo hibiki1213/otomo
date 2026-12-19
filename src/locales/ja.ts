@@ -39,6 +39,11 @@ export const ja: Messages = {
     label: "Claude の編集",
     changes: (n) => `${n} 件の変更`,
     more: (n) => `ほか ${n} 件`,
+    compare: "変更前と変更後を聴き比べる",
+    before: "変更前",
+    after: "変更後",
+    beforeTitle: "変えたところを、元の音で繰り返し再生",
+    afterTitle: "変えたところを、変更後の音で繰り返し再生",
   },
 
   sidebar: {
@@ -353,7 +358,7 @@ export const ja: Messages = {
     starters: [
       "8小節のローファイなピアノ曲を作って",
       "ドビュッシーの「月の光」のピアノ譜を探して取り込んで",
-      "ボサノバの伴奏を作って",
+      "RPG のフィールド曲をループで作って",
     ],
     openMidi: "MIDI ファイルを開く…",
     recent: "最近の曲",
@@ -366,10 +371,25 @@ export const ja: Messages = {
 
   chat: {
     auto: "自動",
+    brief: {
+      label: "用途",
+      title: "この会話の曲が何のためのものか。Claude はこれに合わせて長さや構成を決めます",
+      purpose: "用途",
+      none: "指定なし",
+      purposes: { game: "ゲーム", video: "動画", song: "曲", sketch: "スケッチ" },
+      length: "長さ",
+      lengthPlaceholder: "例 2:00",
+      peaks: "盛り上がり",
+      peaksPlaceholder: "例 0:42, 1:30",
+      loop: "ループ",
+      loopLong: "最後から最初へ切れ目なくループさせる",
+    },
+    reactionsLabel: "反応を返す",
+    reactions: ["いい感じ、この方向で", "もっと明るく", "もっと切なく", "もっとシンプルに", "もっと盛り上げて"],
     suggestions: [
       { text: "8小節のローファイなピアノ曲を作って", needsSong: false },
       { text: "この曲に合うベースラインを足して", needsSong: true },
-      { text: "この曲のコード進行を教えて", needsSong: true },
+      { text: "もう少し切ない雰囲気にして", needsSong: true },
     ],
     open: "Claude を開く（⌘L）",
     openLabel: "Claude を開く",

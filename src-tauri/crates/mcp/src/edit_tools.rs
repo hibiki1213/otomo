@@ -14,7 +14,7 @@ use crate::pending;
 use crate::rpc::{need_i64, need_str, opt_i64, opt_str, Tool};
 
 pub fn tools() -> Vec<Tool> {
-    vec![
+    let mut tools = vec![
         Tool {
             name: "create_song",
             description: "Create an empty song in the library, then write its contents with add_track and write_bars. \
@@ -275,7 +275,22 @@ pub fn tools() -> Vec<Tool> {
                 "required": ["song_id"]
             }),
         },
-    ]
+    ];
+    // Every tool that stages an edit says what the edit is for, so the person
+    // judging it reads the aim before the mechanics.
+    for tool in tools.iter_mut().filter(|t| t.name != "create_song" && t.name != "discard_changes") {
+        if let Some(props) = tool.schema.get_mut("properties").and_then(Value::as_object_mut) {
+            props.insert(
+                "intent".into(),
+                json!({
+                    "type": "string",
+                    "description": "What this change is for, in a few plain words in the user's language, \
+                                    e.g. \"brighter, lighter chorus\". Shown to the user as the edit's headline."
+                }),
+            );
+        }
+    }
+    tools
 }
 
 pub fn is_edit(name: &str) -> bool {
@@ -308,7 +323,7 @@ pub fn call(
     } else {
         apply(name, args, &mut score)?
     };
-    let staged = pending::stage(data_dir, &song, &score, &summary)?;
+    let staged = pending::stage(data_dir, &song, &score, &summary, opt_str(args, "intent").as_deref())?;
     notify(data_dir, song.id);
     Ok(staged)
 }

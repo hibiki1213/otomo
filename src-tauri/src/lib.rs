@@ -111,6 +111,7 @@ pub fn run() {
             chat::chat_delete,
             chat::chat_set_model,
             chat::chat_set_effort,
+            chat::chat_set_brief,
             chat::chat_login,
             chat::chat_login_cancel,
         ])

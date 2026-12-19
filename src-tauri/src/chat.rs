@@ -98,11 +98,75 @@ pub struct Conversation {
     pub model: Option<String>,
     /// None = the model's default effort.
     pub effort: Option<String>,
+    /// What the music is for, set in the composer.
+    pub brief: Option<Brief>,
     pub created_at: i64,
     pub updated_at: i64,
 }
 
-const CONV_COLUMNS: &str = "id, title, model, effort, created_at, updated_at";
+/// What the music is for and its limits, set by the person for a whole
+/// conversation and handed to Claude with every message as `[Brief]`.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Brief {
+    /// "game", "video", "song" or "sketch".
+    #[serde(default)]
+    pub purpose: Option<String>,
+    /// Seconds.
+    #[serde(default)]
+    pub length: Option<f64>,
+    #[serde(default, rename = "loop")]
+    pub looping: bool,
+    /// Seconds at which the music should peak.
+    #[serde(default)]
+    pub peaks: Vec<f64>,
+}
+
+impl Brief {
+    fn is_empty(&self) -> bool {
+        self.purpose.is_none() && self.length.is_none() && !self.looping && self.peaks.is_empty()
+    }
+
+    /// The line Claude reads.
+    fn context(&self) -> Option<String> {
+        if self.is_empty() {
+            return None;
+        }
+        let time = |s: f64| {
+            let s = s.max(0.0).round() as u64;
+            format!("{}:{:02}", s / 60, s % 60)
+        };
+        let mut parts = Vec::new();
+        if let Some(p) = &self.purpose {
+            parts.push(format!(
+                "Purpose: {}",
+                match p.as_str() {
+                    "game" => "background music for a game",
+                    "video" => "music for a video",
+                    "song" => "a song to listen to",
+                    "sketch" => "a quick sketch of an idea",
+                    other => other,
+                }
+            ));
+        }
+        if let Some(l) = self.length {
+            parts.push(format!("Length: {} ({l:.0} s)", time(l)));
+        }
+        if self.looping {
+            parts.push("Loop: the end must flow seamlessly back into the start".into());
+        }
+        if !self.peaks.is_empty() {
+            parts.push(format!("Peaks at: {}", self.peaks.iter().map(|p| time(*p)).collect::<Vec<_>>().join(", ")));
+        }
+        Some(format!("[Brief] {}.", parts.join(". ")))
+    }
+}
+
+fn brief_json(brief: &Option<Brief>) -> Option<String> {
+    brief.as_ref().filter(|b| !b.is_empty()).and_then(|b| serde_json::to_string(b).ok())
+}
+
+const CONV_COLUMNS: &str = "id, title, model, effort, created_at, updated_at, brief";
 
 fn conversation(r: &rusqlite::Row) -> rusqlite::Result<Conversation> {
     Ok(Conversation {
@@ -112,6 +176,7 @@ fn conversation(r: &rusqlite::Row) -> rusqlite::Result<Conversation> {
         effort: r.get(3)?,
         created_at: r.get(4)?,
         updated_at: r.get(5)?,
+        brief: r.get::<_, Option<String>>(6)?.and_then(|j| serde_json::from_str(&j).ok()),
     })
 }
 
@@ -348,6 +413,17 @@ fn system_prompt() -> String {
     format!(
         "You are the assistant built into Otomo, an app for composing and playing MIDI. \
 The user is talking to you from the app's right-hand panel, with the song and its piano roll on screen.\n\n\
+Who you are working with: usually someone with a clear sense of the music they want but no music theory or notation. \
+They bring the taste and the judgement; you bring the theory and the writing. \
+Your job is to get the music in their head out as real, playable music, and to bring it closer to their taste with every round.\n\n\
+How to talk:\n\
+- Describe music by how it feels and what it does: mood, energy, movement, which instrument carries what, where it changes. \
+Say \"a slightly wistful progression that settles at the end\", not \"Gm9 → C13 → Fmaj9\".\n\
+- Don't use chord names, note names, scale degrees or notation terms unless the user uses them first or asks; then answer at their level, as precisely as they like.\n\
+- Point to where to listen (\"the last two bars\", \"where the piano comes in\").\n\
+- If a request is vague (\"make it better\", \"something cool\"), make a confident choice and let them react rather than asking theory questions. Ask at most one question, and only about feel or use.\n\
+- Reply briefly, in the language the user writes in (the app is set to {ui}).\n\n\
+Working with songs:\n\
 - Look into, create, fix and play songs with the Otomo tools.\n\
 - When asked for a piece that already exists (national anthems, classical works, folk songs, standards, well-known songs), \
 don't write it from memory. First search for a score file with WebSearch, and if you find one, import it with download. \
@@ -359,15 +435,27 @@ Say in your reply where you got it.\n\
 - If none of those turn up, look up the key, time signature, tempo, form and melody with WebFetch before writing. \
 If any part still relied on memory, say so.\n\
 - Edits are not saved right away. They appear in the app as pending edits; they are kept once the user has previewed them ({preview}) and pressed {apply}. \
-Name those buttons exactly so when you mention them. After editing, say in a sentence what you changed.\n\
+Name those buttons exactly so when you mention them.\n\
+- When you edit, fill in each edit tool's `intent` with what the change is for, in a few plain words in the user's language \
+(\"brighter, lighter chorus\"); the app shows it to the user as the headline of the pending edit.\n\
+- After editing, say in a sentence how it sounds now and where to listen, then offer one or two directions they could take next, \
+in plain words (\"a little brighter?\", \"simpler left hand?\").\n\
 - When you want the user to hear something, play it with play (ranges and looping work too).\n\
 - Each message starts with [App state]. \"This song\" and \"the current song\" mean the song named there.\n\
+- A message may carry [Brief]: what the music is for and its constraints, set by the user in the app. Follow it in everything you write:\n\
+  - Game: background music that sits under play. Keep the energy steady, avoid big endings, and let it loop unless told otherwise.\n\
+  - Video: music under picture. Match the given length exactly, put changes and peaks where asked, end cleanly on time.\n\
+  - Song: a complete piece to listen to, with a clear beginning, development and ending.\n\
+  - Sketch: a short idea to try quickly; keep it small (4–8 bars) so it is fast to react to.\n\
+  - Length: hit it within a beat; pick the tempo and number of bars so the song's end lands on it.\n\
+  - Loop: the end must lead straight back into the start with no gap or final cadence (the last bar sets up the first; \
+no notes ringing past the end), and the length must be whole bars.\n\
+  - Peaks: build to the biggest moments at those times (more instruments, higher, louder), and ease off around them.\n\
 - A message may carry [Selection N]: a time × pitch range the user drew on the piano roll. \
 \"Here\", \"this part\" and \"this register\" mean it; when there are several, they are told apart by number. \
 When fixing, change mainly what is inside the range, and touch what is outside it (neighbouring bars, notes outside the pitch range) only as much as the music needs. \
 write_bars rewrites whole bars, so write notes outside the range in the same bars back exactly as read_bars gave them. \
-If the range has no notes, you may write new ones into it (if no track is implied, pick one that fits or create one).\n\
-- Reply briefly, in the language the user writes in (the app is set to {ui}). Musical terms are fine; long explanations are not.\n"
+If the range has no notes, you may write new ones into it (if no track is implied, pick one that fits or create one).\n"
     )
 }
 
@@ -384,6 +472,7 @@ impl ChatState {
         db.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
         add_column(&db, "chat_conv", "effort", "TEXT")?;
         add_column(&db, "chat_msg", "effort", "TEXT")?;
+        add_column(&db, "chat_conv", "brief", "TEXT")?;
         // Asking the login shell for PATH can take a few seconds; get it done
         // before the panel needs it.
         std::thread::spawn(|| {
@@ -544,6 +633,14 @@ pub fn chat_set_model(
 }
 
 #[tauri::command]
+pub fn chat_set_brief(chat: State<'_, ChatState>, conv_id: i64, brief: Option<Brief>) -> Result<(), String> {
+    chat.lock()
+        .execute("UPDATE chat_conv SET brief = ?2 WHERE id = ?1", params![conv_id, brief_json(&brief)])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn chat_set_effort(
     chat: State<'_, ChatState>,
     conv_id: i64,
@@ -683,6 +780,7 @@ pub fn chat_send(
     selections: Option<Vec<SelectionInput>>,
     model: Option<String>,
     effort: Option<String>,
+    brief: Option<Brief>,
 ) -> Result<Conversation, String> {
     let text = text.trim().to_string();
     let selections = selections.unwrap_or_default();
@@ -704,13 +802,14 @@ pub fn chat_send(
         None => {
             let t = now();
             db.execute(
-                "INSERT INTO chat_conv (title, model, effort, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4)",
+                "INSERT INTO chat_conv (title, model, effort, created_at, updated_at, brief)
+                 VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
                 params![
                     short(if text.is_empty() { &selections[0].label } else { &text }, 40),
                     model,
                     effort,
-                    t
+                    t,
+                    brief_json(&brief)
                 ],
             )
             .map_err(|e| e.to_string())?;
@@ -720,11 +819,11 @@ pub fn chat_send(
     if chat.runs.lock().unwrap_or_else(|e| e.into_inner()).children.contains_key(&conv_id) {
         return Err(tr!("まだ返事を待っています", "Still waiting for the reply"));
     }
-    let (session_id, conv_model, conv_effort): (Option<String>, Option<String>, Option<String>) = db
+    let (session_id, conv_model, conv_effort, conv_brief): (Option<String>, Option<String>, Option<String>, Option<String>) = db
         .query_row(
-            "SELECT session_id, model, effort FROM chat_conv WHERE id = ?1",
+            "SELECT session_id, model, effort, brief FROM chat_conv WHERE id = ?1",
             params![conv_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()
         .map_err(|e| e.to_string())?
@@ -758,13 +857,18 @@ pub fn chat_send(
         None => "[App state] No song is open".to_string(),
     };
     let mut prompt = context;
+    let brief: Option<Brief> = conv_brief.and_then(|j| serde_json::from_str(&j).ok());
+    if let Some(line) = brief.as_ref().and_then(Brief::context) {
+        prompt.push_str("\n");
+        prompt.push_str(&line);
+    }
     for s in &selections {
         prompt.push_str("\n\n");
         prompt.push_str(&s.context);
     }
     prompt.push_str("\n\n");
     prompt.push_str(if text.is_empty() {
-        "(No instruction was written. Look at the selection and briefly suggest how it could be improved.)"
+        "(No instruction was written. Listen to the selection and suggest, in plain words, one or two ways it could sound better, then ask which they would like.)"
     } else {
         text.as_str()
     });
@@ -1110,11 +1214,13 @@ mod tests {
         for _ in 0..2 {
             add_column(&db, "chat_conv", "effort", "TEXT").unwrap();
             add_column(&db, "chat_msg", "effort", "TEXT").unwrap();
+            add_column(&db, "chat_conv", "brief", "TEXT").unwrap();
         }
         let conv = db
             .query_row(&format!("SELECT {CONV_COLUMNS} FROM chat_conv"), [], conversation)
             .unwrap();
         assert_eq!((conv.title.as_str(), conv.model.as_deref(), conv.effort), ("old", Some("opus"), None));
+        assert_eq!(conv.brief, None);
         assert!(load_messages(&db, conv.id).unwrap().is_empty());
     }
 
@@ -1160,5 +1266,23 @@ mod tests {
             .unwrap();
         eprintln!("--version   {}", String::from_utf8_lossy(&out.stdout).trim());
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+#[cfg(test)]
+mod brief_tests {
+    use super::Brief;
+
+    #[test]
+    fn brief_reads_as_one_line() {
+        assert_eq!(Brief::default().context(), None);
+        let b = Brief { purpose: Some("game".into()), length: Some(125.0), looping: true, peaks: vec![42.0, 90.0] };
+        assert_eq!(
+            b.context().unwrap(),
+            "[Brief] Purpose: background music for a game. Length: 2:05 (125 s). \
+             Loop: the end must flow seamlessly back into the start. Peaks at: 0:42, 1:30."
+        );
+        let json: Brief = serde_json::from_str(r#"{"purpose":"video","loop":false}"#).unwrap();
+        assert_eq!(json.purpose.as_deref(), Some("video"));
     }
 }
