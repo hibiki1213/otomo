@@ -69,7 +69,22 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [preview, setPreview] = useState<{ pages: string[]; label: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const busy = progress != null;
+  const cancelRef = useRef(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  // The elapsed time ticks while an export runs.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [busy]);
+  /** Moves the progress on, or stops here if Cancel was pressed. */
+  const step = (n: number, total: number, stage: Stage) => {
+    if (cancelRef.current) throw CANCELLED;
+    setProgress((p) => ({ n, total, stage, started: p?.started ?? Date.now() }));
+  };
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[] | null>(null);
 
@@ -165,14 +180,20 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
 
     setError(null);
     setSaved(null);
+    cancelRef.current = false;
+    setConfirmCancel(false);
     const written: string[] = [];
     try {
       if (contents === "score") {
-        setBusy(t.exporter.working(1, 1));
+        step(1, 1, "prepare");
         const xml = await request(chosen, false);
         if (prefs.format === "pdf") {
-          await writePdf(destination, await engrave(xml, { paper: prefs.paper, kind: "score" }));
+          step(1, 1, "engrave");
+          const pdf = await engrave(xml, { paper: prefs.paper, kind: "score" });
+          step(1, 1, "write");
+          await writePdf(destination, pdf);
         } else {
+          step(1, 1, "write");
           await writeTextFile(destination, xml);
         }
         written.push(destination);
@@ -181,17 +202,20 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
         const pages: string[] = [];
         let size: Engraved | undefined;
         for (const [n, tr] of chosen.entries()) {
-          setBusy(t.exporter.working(n + 1, chosen.length));
-          const part = await engrave(await request([tr], true), { paper: prefs.paper, kind: "part" });
+          step(n + 1, chosen.length, "prepare");
+          const xml = await request([tr], true);
+          step(n + 1, chosen.length, "engrave");
+          const part = await engrave(xml, { paper: prefs.paper, kind: "part" });
           pages.push(...part.pages);
           size ??= part;
         }
+        step(chosen.length, chosen.length, "write");
         if (size) await writePdf(destination, { ...size, pages });
         written.push(destination);
       } else {
         const names = new Map<string, number>();
         for (const [n, tr] of chosen.entries()) {
-          setBusy(t.exporter.working(n + 1, chosen.length));
+          step(n + 1, chosen.length, "prepare");
           // Two tracks with one name ("Violin", "Violin") get numbered.
           const base = fileStem(`${title} - ${tr.name}`);
           const seen = names.get(base) ?? 0;
@@ -199,8 +223,12 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
           const path = `${destination}/${seen ? `${base} ${seen + 1}` : base}.${ext}`;
           const xml = await request([tr], true);
           if (prefs.format === "pdf") {
-            await writePdf(path, await engrave(xml, { paper: prefs.paper, kind: "part" }));
+            step(n + 1, chosen.length, "engrave");
+            const pdf = await engrave(xml, { paper: prefs.paper, kind: "part" });
+            step(n + 1, chosen.length, "write");
+            await writePdf(path, pdf);
           } else {
+            step(n + 1, chosen.length, "write");
             await writeTextFile(path, xml);
           }
           written.push(path);
@@ -208,9 +236,15 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
       }
       setSaved(written);
     } catch (e) {
-      setError(t.exporter.failed(String(e)));
+      if (e === CANCELLED) {
+        if (written.length) setSaved(written);
+        setError(t.exporter.cancelled);
+      } else {
+        setError(t.exporter.failed(String(e)));
+      }
     } finally {
-      setBusy(null);
+      setProgress(null);
+      setConfirmCancel(false);
     }
   };
 
@@ -355,18 +389,31 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
             </div>
           )}
 
-          <div className="export-actions">
-            <button className="btn-quiet" onClick={onClose} disabled={!!busy}>
-              {saved ? t.common.close : t.exporter.cancel}
-            </button>
-            <button
-              className="btn-filled"
-              disabled={!!busy || chosen.length === 0 || !tracks}
-              onClick={() => void run()}
-            >
-              {busy ?? t.exporter.export}
-            </button>
-          </div>
+          {progress ? (
+            <ExportProgress
+              progress={progress}
+              pdf={prefs.format === "pdf"}
+              confirming={confirmCancel}
+              onCancel={() => {
+                if (confirmCancel) cancelRef.current = true;
+                else setConfirmCancel(true);
+              }}
+              onKeepGoing={() => setConfirmCancel(false)}
+            />
+          ) : (
+            <div className="export-actions">
+              <button className="btn-quiet" onClick={onClose}>
+                {saved ? t.common.close : t.exporter.cancel}
+              </button>
+              <button
+                className="btn-primary"
+                disabled={chosen.length === 0 || !tracks}
+                onClick={() => void run()}
+              >
+                {t.exporter.export}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="export-preview">
@@ -392,4 +439,92 @@ function PageImage({ svg, paper }: { svg: string; paper: Paper }) {
   const url = useMemo(() => URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), [svg]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   return <img className={`export-page is-${paper}`} src={url} alt="" />;
+}
+
+type Stage = "prepare" | "engrave" | "write";
+interface Progress {
+  /** Which file (or part) of how many. */
+  n: number;
+  total: number;
+  stage: Stage;
+  started: number;
+}
+
+/** Thrown between steps when Cancel was confirmed. */
+const CANCELLED = new Error("cancelled");
+
+const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, write: 0.85 };
+
+/**
+ * An export under way: a ring that fills as parts are done, the stage in
+ * words, how many of how many and for how long, and Cancel, which asks once
+ * before stopping (files already saved are kept).
+ */
+function ExportProgress({
+  progress,
+  pdf,
+  confirming,
+  onCancel,
+  onKeepGoing,
+}: {
+  progress: Progress;
+  pdf: boolean;
+  confirming: boolean;
+  onCancel: () => void;
+  onKeepGoing: () => void;
+}) {
+  const { t } = useI18n();
+  const { n, total, stage, started } = progress;
+  const fraction = Math.min(1, (n - 1 + STAGE_SHARE[stage]) / total);
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  const seconds = Math.max(0, Math.round((Date.now() - started) / 1000));
+  const stages: Stage[] = pdf ? ["prepare", "engrave", "write"] : ["prepare", "write"];
+  return (
+    <div className="export-progress" role="status" aria-live="polite">
+      <svg className="export-ring" width="40" height="40" viewBox="0 0 40 40" aria-hidden>
+        <circle cx="20" cy="20" r={r} className="track" />
+        <circle
+          cx="20"
+          cy="20"
+          r={r}
+          className="fill"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - fraction)}
+        />
+      </svg>
+      <div className="export-progress-text">
+        <span className="export-progress-stage">{t.exporter.stages[stage]}</span>
+        <ol className="export-stages">
+          {stages.map((s) => (
+            <li
+              key={s}
+              className={
+                s === stage ? "now" : stages.indexOf(s) < stages.indexOf(stage) ? "done" : undefined
+              }
+            >
+              {t.exporter.stages[s]}
+            </li>
+          ))}
+        </ol>
+        <span className="export-progress-stats">
+          {t.exporter.stats(n, total, seconds)}
+        </span>
+      </div>
+      {confirming ? (
+        <div className="export-progress-actions">
+          <button className="btn-quiet" onClick={onKeepGoing}>
+            {t.exporter.keepGoing}
+          </button>
+          <button className="btn-quiet is-danger" onClick={onCancel}>
+            {t.exporter.stop}
+          </button>
+        </div>
+      ) : (
+        <button className="btn-quiet" onClick={onCancel}>
+          {t.exporter.cancel}
+        </button>
+      )}
+    </div>
+  );
 }

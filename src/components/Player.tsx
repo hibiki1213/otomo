@@ -870,9 +870,9 @@ export default function Player({
       )}
 
       {state === "loading" && (
-        <div className="loading">
-          <div className="spinner" />
+        <div className="loading" role="status">
           <p>{progressLabel}</p>
+          <div className="loading-bar" aria-hidden />
         </div>
       )}
 
@@ -3540,9 +3540,9 @@ function ScoreView({
         </div>
       )}
       {!vex && !error && (
-        <div className="loading" style={{ padding: 32 }}>
-          <div className="spinner" />
+        <div className="loading" role="status" style={{ padding: 32 }}>
           <p>{t.score.loadingEngine}</p>
+          <div className="loading-bar" aria-hidden />
         </div>
       )}
       <div className="score-stage">

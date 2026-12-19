@@ -537,6 +537,14 @@ export const en = {
     export: "Export…",
     cancel: "Cancel",
     working: (n: number, total: number) => (total > 1 ? `Exporting… (${n}/${total})` : "Exporting…"),
+    stages: { prepare: "Building the score", engrave: "Engraving", write: "Saving" } as Record<
+      "prepare" | "engrave" | "write",
+      string
+    >,
+    stats: (n: number, total: number, s: number) => `${total > 1 ? `Part ${n} of ${total} · ` : ""}${s} s`,
+    keepGoing: "Keep going",
+    stop: "Stop",
+    cancelled: "Export stopped.",
     done: (n: number) => (n === 1 ? "Saved." : `Saved ${n} files.`),
     reveal: "Show in Finder",
     failed: (e: string) => `Couldn't export: ${e}`,
