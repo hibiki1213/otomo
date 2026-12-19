@@ -73,6 +73,7 @@ function surface(dark: boolean) {
         line: "rgba(255,255,255,0.1)",
         hover: "rgba(255,255,255,0.05)",
         muted: "#3a3b41",
+        blackRow: "rgba(0,0,0,0.22)",
       }
     : {
         bg: "#ffffff",
@@ -83,7 +84,31 @@ function surface(dark: boolean) {
         line: "rgba(0,0,0,0.1)",
         hover: "rgba(0,0,0,0.04)",
         muted: "#cfcfd4",
+        blackRow: "rgba(0,0,0,0.035)",
       };
+}
+
+/**
+ * A note's fill and outline, the way most DAWs draw them: the track's colour,
+ * darker the softer it is played (mixed toward the roll's background), with
+ * an outline of the same hue a shade deeper. A note sounding now is lifted
+ * toward white. Cached, since a dense song asks for the same few thousand.
+ */
+const noteColorCache = new Map<string, { fill: string; border: string }>();
+function noteColors(color: string, velocity: number, dark: boolean, active: boolean) {
+  const v = Math.round(Math.max(0, Math.min(1, velocity)) * 20) / 20;
+  const key = `${color}|${v}|${dark ? 1 : 0}|${active ? 1 : 0}`;
+  const hit = noteColorCache.get(key);
+  if (hit) return hit;
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const bg = dark ? [0x16, 0x17, 0x1b] : [0xff, 0xff, 0xff];
+  const mix = (a: number[], b: number[], t: number) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
+  let fill = mix(rgb, bg, (1 - v) * 0.45);
+  if (active) fill = mix(fill, [255, 255, 255], 0.3);
+  const border = mix(rgb, [0, 0, 0], dark ? 0.45 : 0.25);
+  const out = { fill: `rgb(${fill.join(",")})`, border: `rgb(${border.join(",")})` };
+  noteColorCache.set(key, out);
+  return out;
 }
 
 /* ---------- icons ---------- */
@@ -1765,9 +1790,18 @@ function PianoRoll({
       }
     }
 
-    /* horizontal grid: octaves */
+    /* horizontal grid: the black keys' rows a shade darker, as on the
+       keyboard, then a line at each C */
     const noteH = layout.notesH / padded.range;
     const notesBottom = layout.notesTop + layout.notesH;
+    if (layout.notesH > 0) {
+      ctx.fillStyle = c0.blackRow;
+      for (let m = padded.lo; m <= padded.hi; m++) {
+        if (!isBlackKey(m)) continue;
+        const y = notesBottom - (m - padded.lo + 1) * noteH;
+        ctx.fillRect(0, y, w, noteH);
+      }
+    }
     ctx.strokeStyle = octaveLine;
     ctx.lineWidth = 1;
     for (let m = Math.ceil(padded.lo / 12) * 12; m <= padded.hi && layout.notesH > 0; m += 12) {
@@ -1961,7 +1995,6 @@ function PianoRoll({
       const track = song.tracks[note.trackIndex];
       const isMuted = muted[note.trackIndex];
       const x = note.time * pxPerSec - scrollX;
-      const isPast = note.time < playT;
       const color = isMuted ? mutedColor : track.color;
 
       if (track.isPercussion) {
@@ -1971,18 +2004,20 @@ function PianoRoll({
         const isActive = !isMuted && note.time <= playT && playT - note.time < 0.12;
         const cy = layout.drumTop + (row + 0.5) * layout.drumRowH;
         const r = Math.max(2.5, Math.min(layout.drumRowH * 0.42, 5.5));
-        ctx.globalAlpha = isMuted ? 0.35 : isActive ? 1 : isPast ? 0.7 + note.velocity * 0.3 : 0.5 + note.velocity * 0.4;
-        ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(x, cy - r);
         ctx.lineTo(x + r, cy);
         ctx.lineTo(x, cy + r);
         ctx.lineTo(x - r, cy);
         ctx.closePath();
-        ctx.fill();
-        if (isActive) {
-          ctx.globalAlpha = 0.6;
-          ctx.strokeStyle = "#ffffff";
+        if (isMuted) {
+          ctx.fillStyle = mutedColor;
+          ctx.fill();
+        } else {
+          const nc = noteColors(color, note.velocity, dark, isActive);
+          ctx.fillStyle = nc.fill;
+          ctx.fill();
+          ctx.strokeStyle = nc.border;
           ctx.lineWidth = 1;
           ctx.stroke();
         }
@@ -1994,12 +2029,9 @@ function PianoRoll({
       const y = notesBottom - (note.midi - padded.lo + 1) * noteH;
       const isActive =
         !isMuted && note.time <= playT && note.time + note.duration > playT;
-      let alpha: number;
-      if (isMuted) alpha = 0.35;
-      else if (isActive) alpha = 1;
-      else if (isPast) alpha = 0.7 + note.velocity * 0.3;
-      else alpha = 0.5 + note.velocity * 0.4;
-      ctx.fillStyle = color;
+      const nc = isMuted ? null : noteColors(color, note.velocity, dark, isActive);
+      const fill = nc ? nc.fill : mutedColor;
+      ctx.fillStyle = fill;
 
       // Bent notes follow the bend; a faint outline keeps the written pitch.
       const bends = lanes.bends ? song.channels[track.channel]?.bend : undefined;
@@ -2008,11 +2040,11 @@ function PianoRoll({
         let i = lastAtOrBefore(bends, note.time);
         let v = i >= 0 ? bends[i].value : 0;
         if (Math.abs(v) > 0.01 || (i + 1 < bends.length && bends[i + 1].time < end)) {
-          ctx.globalAlpha = alpha * 0.5;
-          ctx.strokeStyle = color;
+          ctx.globalAlpha = 0.5;
+          ctx.strokeStyle = fill;
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, y + 0.5, Math.max(1, noteW - 1), Math.max(1, rectH - 1));
-          ctx.globalAlpha = alpha;
+          ctx.globalAlpha = 1;
           let from = note.time;
           for (;;) {
             const next = i + 1 < bends.length && bends[i + 1].time < end ? bends[i + 1].time : end;
@@ -2024,30 +2056,22 @@ function PianoRoll({
             from = next;
             v = bends[i].value;
           }
-          if (isActive) {
-            ctx.globalAlpha = 0.5;
-            ctx.strokeStyle = "#ffffff";
-            ctx.strokeRect(x, y, noteW, rectH);
-          }
           continue;
         }
       }
 
-      ctx.globalAlpha = alpha;
       const r = Math.min(2, rectH / 2);
-      if (typeof ctx.roundRect === "function") {
-        ctx.beginPath();
-        ctx.roundRect(x, y, noteW, rectH, r);
-        ctx.fill();
-      } else {
-        ctx.fillRect(x, y, noteW, rectH);
-      }
-      if (isActive) {
-        ctx.globalAlpha = 0.5;
-        ctx.strokeStyle = "#ffffff";
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, noteW, rectH, r);
+      else ctx.rect(x, y, noteW, rectH);
+      ctx.fill();
+      // An outline only where the note is tall enough to show one.
+      if (nc && rectH >= 4) {
+        ctx.strokeStyle = nc.border;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.rect(x, y, noteW, rectH);
+        if (typeof ctx.roundRect === "function") ctx.roundRect(x + 0.5, y + 0.5, noteW - 1, rectH - 1, Math.max(0, r - 0.5));
+        else ctx.rect(x + 0.5, y + 0.5, noteW - 1, rectH - 1);
         ctx.stroke();
       }
     }

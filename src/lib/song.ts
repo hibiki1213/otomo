@@ -132,22 +132,18 @@ export interface InternalTrackData {
   bendRangeSemitones: number;
 }
 
-// Calm, even colours: one lightness and a low chroma in OKLCH (0.72, 0.085),
-// the hues spread so neighbouring tracks differ. They read on both themes and
-// none shouts over the others.
+// Clear, distinct colours of about the same weight, as DAWs give tracks:
+// blue, green, amber, red, violet, teal, pink, olive, so neighbouring tracks
+// differ. Notes are drawn in them, softer notes darker (see noteColors).
 const TRACK_COLORS = [
-  "#7ba9d8",
-  "#7eb488",
-  "#c79b69",
-  "#d5908a",
-  "#ad99d2",
-  "#5db5b5",
-  "#a7aa6a",
-  "#ce8fac",
-  "#95a1da",
-  "#d29478",
-  "#6bb69c",
-  "#63b1c9",
+  "#4c9bf5",
+  "#52c77a",
+  "#f0a33c",
+  "#e9625b",
+  "#a57bf3",
+  "#36c2c2",
+  "#ec79b4",
+  "#c8c14a",
 ];
 
 const KEY_NAMES = [
