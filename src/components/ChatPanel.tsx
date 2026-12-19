@@ -169,6 +169,9 @@ function withText(m: Message, text: string): Message {
   return { ...m, parts };
 }
 
+/** The two faces of the right-hand panel, as in Cap's editor. */
+export type PanelTab = "chat" | "sound";
+
 /**
  * Claude, beside the song: ask for music, hear it, keep it or not.
  *
@@ -180,6 +183,9 @@ export default function ChatPanel({
   library,
   open,
   onToggle,
+  tab,
+  onTabChange,
+  soundSlotRef,
   width,
   onResize,
   attachments,
@@ -202,6 +208,14 @@ export default function ChatPanel({
   onRunningChange: (running: boolean) => void;
   open: boolean;
   onToggle: () => void;
+  /** Which tab shows: the conversation, or the sound settings. */
+  tab: PanelTab;
+  onTabChange: (tab: PanelTab) => void;
+  /**
+   * The Sound tab's body. The player owns the engine, so it draws the sound
+   * settings into this element while the tab is showing.
+   */
+  soundSlotRef: (el: HTMLElement | null) => void;
   width: number;
   onResize: (width: number) => void;
   /** Piano-roll ranges waiting to go with the next message. */
@@ -352,11 +366,11 @@ export default function ChatPanel({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, live, activeId, open]);
+  }, [messages, live, activeId, open, tab]);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open, activeId]);
+    if (open && tab === "chat") inputRef.current?.focus();
+  }, [open, activeId, tab]);
 
   // A range just handed over: the next thing to do is say what to do with it.
   const attachedCount = useRef(attachments.length);
@@ -659,182 +673,206 @@ export default function ChatPanel({
         <div className="chat-resize" onPointerDown={startResize} />
 
         <header className="chat-head" data-tauri-drag-region>
+          <div className="panel-tabs" role="tablist" aria-label={t.panel.label}>
+            {(["chat", "sound"] as const).map((key) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                className={tab === key ? "on" : ""}
+                onClick={() => {
+                  // Coming back to the conversation lands on its latest line.
+                  if (key === "chat") stick.current = true;
+                  onTabChange(key);
+                }}
+              >
+                {key === "chat" ? t.panel.chat : t.panel.sound}
+              </button>
+            ))}
+          </div>
           <div className="chat-head-text" data-tauri-drag-region>
-            <span className="chat-head-title" data-tauri-drag-region>
-              {historyOpen ? t.chat.history : "Claude"}
-            </span>
-            {!historyOpen && active && (
+            {tab === "chat" && (historyOpen || active) && (
               <span className="chat-head-sub" data-tauri-drag-region>
-                {active.title}
+                {historyOpen ? t.chat.history : active?.title}
               </span>
             )}
           </div>
-          <button
-            className={`chat-icon${historyOpen ? " on" : ""}`}
-            title={t.chat.history}
-            aria-label={t.chat.history}
-            aria-pressed={historyOpen}
-            onClick={() => {
-              setHistoryOpen((v) => !v);
-              setConfirmDelete(null);
-            }}
-          >
-            <HistoryIcon />
-          </button>
-          <button
-            className="chat-icon"
-            title={t.chat.newChat}
-            aria-label={t.chat.newChat}
-            onClick={() => {
-              setActiveId(null);
-              setHistoryOpen(false);
-              setError(null);
-              inputRef.current?.focus();
-            }}
-          >
-            <PlusIcon />
-          </button>
-        </header>
-
-        {historyOpen ? (
-          <div className="chat-history">
-            {convs.length === 0 && <p className="chat-hint chat-history-empty">{t.chat.noHistory}</p>}
-            {convs.map((c) => (
-              <div
-                key={c.id}
-                className={`chat-history-item${c.id === activeId ? " is-active" : ""}`}
+          {tab === "chat" && (
+            <>
+              <button
+                className={`chat-icon${historyOpen ? " on" : ""}`}
+                title={t.chat.history}
+                aria-label={t.chat.history}
+                aria-pressed={historyOpen}
                 onClick={() => {
-                  setActiveId(c.id);
-                  setHistoryOpen(false);
+                  setHistoryOpen((v) => !v);
+                  setConfirmDelete(null);
                 }}
               >
-                <div className="chat-history-main">
-                  <div className="chat-history-title">{c.title}</div>
-                  <div className="chat-history-meta">
-                    {running.has(c.id) ? t.chat.replying : relTime(c.updatedAt, t)}
-                  </div>
-                </div>
-                {confirmDelete === c.id ? (
-                  <div className="chat-history-confirm" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      className="chat-link is-danger"
-                      onClick={async () => {
-                        await deleteConversation(c.id);
-                        if (c.id === activeId) setActiveId(null);
-                        setConfirmDelete(null);
-                        void reloadConvs();
-                      }}
-                    >
-                      {t.chat.delete}
-                    </button>
-                    <button className="chat-link" onClick={() => setConfirmDelete(null)}>
-                      {t.chat.cancel}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    className="chat-history-x"
-                    title={t.chat.deleteConversation}
-                    aria-label={t.chat.deleteConversation}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setConfirmDelete(c.id);
+                <HistoryIcon />
+              </button>
+              <button
+                className="chat-icon"
+                title={t.chat.newChat}
+                aria-label={t.chat.newChat}
+                onClick={() => {
+                  setActiveId(null);
+                  setHistoryOpen(false);
+                  setError(null);
+                  inputRef.current?.focus();
+                }}
+              >
+                <PlusIcon />
+              </button>
+            </>
+          )}
+        </header>
+
+        {tab === "sound" ? (
+          <div className="panel-pane side-sound" key="sound" ref={soundSlotRef} />
+        ) : (
+          <div className="panel-pane" key="chat">
+            {historyOpen ? (
+              <div className="chat-history">
+                {convs.length === 0 && <p className="chat-hint chat-history-empty">{t.chat.noHistory}</p>}
+                {convs.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`chat-history-item${c.id === activeId ? " is-active" : ""}`}
+                    onClick={() => {
+                      setActiveId(c.id);
+                      setHistoryOpen(false);
                     }}
                   >
-                    <TrashIcon />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            className="chat-body"
-            ref={scrollRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-            }}
-          >
-            {status?.blocked ? (
-              <div className="chat-empty">
-                <p className="chat-empty-title">{t.chat.unavailable}</p>
-                <p className="chat-empty-desc">{status.blocked}</p>
-                <button className="chat-btn" onClick={recheck}>
-                  {t.chat.checkAgain}
-                </button>
-              </div>
-            ) : shown.length === 0 ? (
-              <div className="chat-empty">
-                <p className="chat-empty-title">{t.chat.emptyTitle}</p>
-                <p className="chat-empty-desc">{t.chat.emptyDesc}</p>
-                <div className="chat-starters">
-                  {t.chat.suggestions.map((s) => (
-                    <button
-                      key={s.text}
-                      className="chat-starter"
-                      onClick={() => void send(s.text)}
-                      disabled={!song && s.needsSong}
-                    >
-                      {s.text}
-                    </button>
-                  ))}
-                </div>
+                    <div className="chat-history-main">
+                      <div className="chat-history-title">{c.title}</div>
+                      <div className="chat-history-meta">
+                        {running.has(c.id) ? t.chat.replying : relTime(c.updatedAt, t)}
+                      </div>
+                    </div>
+                    {confirmDelete === c.id ? (
+                      <div className="chat-history-confirm" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          className="chat-link is-danger"
+                          onClick={async () => {
+                            await deleteConversation(c.id);
+                            if (c.id === activeId) setActiveId(null);
+                            setConfirmDelete(null);
+                            void reloadConvs();
+                          }}
+                        >
+                          {t.chat.delete}
+                        </button>
+                        <button className="chat-link" onClick={() => setConfirmDelete(null)}>
+                          {t.chat.cancel}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="chat-history-x"
+                        title={t.chat.deleteConversation}
+                        aria-label={t.chat.deleteConversation}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDelete(c.id);
+                        }}
+                      >
+                        <TrashIcon />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             ) : (
-              <div className="chat-log">
-                {shown.map((m, i) => (
-                  <MessageView
-                    key={m.id > 0 ? m.id : `live-${i}`}
-                    message={m}
-                    streaming={m.id === -1 && m.role === "assistant"}
-                  />
-                ))}
-                {loginFailed && (
-                  <LoginPrompt
-                    key={lastShown.id}
-                    onRetry={lastQuestion && !busy ? () => void send(lastQuestion, false) : null}
-                  />
+              <div
+                className="chat-body"
+                ref={scrollRef}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+                }}
+              >
+                {status?.blocked ? (
+                  <div className="chat-empty">
+                    <p className="chat-empty-title">{t.chat.unavailable}</p>
+                    <p className="chat-empty-desc">{status.blocked}</p>
+                    <button className="chat-btn" onClick={recheck}>
+                      {t.chat.checkAgain}
+                    </button>
+                  </div>
+                ) : shown.length === 0 ? (
+                  <div className="chat-empty">
+                    <p className="chat-empty-title">{t.chat.emptyTitle}</p>
+                    <p className="chat-empty-desc">{t.chat.emptyDesc}</p>
+                    <div className="chat-starters">
+                      {t.chat.suggestions.map((s) => (
+                        <button
+                          key={s.text}
+                          className="chat-starter"
+                          onClick={() => void send(s.text)}
+                          disabled={!song && s.needsSong}
+                        >
+                          {s.text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="chat-log">
+                    {shown.map((m, i) => (
+                      <MessageView
+                        key={m.id > 0 ? m.id : `live-${i}`}
+                        message={m}
+                        streaming={m.id === -1 && m.role === "assistant"}
+                      />
+                    ))}
+                    {loginFailed && (
+                      <LoginPrompt
+                        key={lastShown.id}
+                        onRetry={lastQuestion && !busy ? () => void send(lastQuestion, false) : null}
+                      />
+                    )}
+                  </div>
                 )}
               </div>
             )}
+
+            {library.pending.length > 0 && !historyOpen && (
+              <div className="chat-pending">
+                {library.pending.map((edit) => {
+                  const previewing =
+                    library.source?.staged === true && library.source.id === edit.songId;
+                  return (
+                    <div key={edit.songId} className="chat-pending-row">
+                      <div className="chat-pending-text">
+                        <span className="chat-pending-title">{t.chat.pending(edit.changes.length)}</span>
+                        <span className="chat-pending-song">{edit.title}</span>
+                      </div>
+                      <button
+                        className="chat-link"
+                        disabled={previewing}
+                        onClick={() => void library.previewPending(edit.songId)}
+                      >
+                        {previewing ? t.common.previewing : t.common.preview}
+                      </button>
+                      <button className="chat-link" onClick={() => void library.discardEdit(edit.songId)}>
+                        {t.common.discard}
+                      </button>
+                      <button
+                        className="chat-btn is-primary"
+                        onClick={() => void library.applyEdit(edit.songId)}
+                      >
+                        {t.common.apply}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {composer("panel")}
           </div>
         )}
-
-        {library.pending.length > 0 && !historyOpen && (
-          <div className="chat-pending">
-            {library.pending.map((edit) => {
-              const previewing =
-                library.source?.staged === true && library.source.id === edit.songId;
-              return (
-                <div key={edit.songId} className="chat-pending-row">
-                  <div className="chat-pending-text">
-                    <span className="chat-pending-title">{t.chat.pending(edit.changes.length)}</span>
-                    <span className="chat-pending-song">{edit.title}</span>
-                  </div>
-                  <button
-                    className="chat-link"
-                    disabled={previewing}
-                    onClick={() => void library.previewPending(edit.songId)}
-                  >
-                    {previewing ? t.common.previewing : t.common.preview}
-                  </button>
-                  <button className="chat-link" onClick={() => void library.discardEdit(edit.songId)}>
-                    {t.common.discard}
-                  </button>
-                  <button
-                    className="chat-btn is-primary"
-                    onClick={() => void library.applyEdit(edit.songId)}
-                  >
-                    {t.common.apply}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {composer("panel")}
       </aside>
     </>
   );

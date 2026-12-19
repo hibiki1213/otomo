@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import ChatPanel from "@/components/ChatPanel";
+import ChatPanel, { type PanelTab } from "@/components/ChatPanel";
 import ExportDialog, { type ExportTarget } from "@/components/ExportDialog";
 import Home from "@/components/Home";
 import PanelToggle from "@/components/PanelToggle";
@@ -27,6 +27,18 @@ export default function App() {
   const [chatWidth, setChatWidth] = useState(() => Number(readPref("otomo.chat.width", "360")) || 360);
 
   useEffect(() => writePref("otomo.chat.open", chatOpen ? "1" : "0"), [chatOpen]);
+  // The right panel's tab. Like Cap's editor it opens on the conversation
+  // every launch; the sound settings are one click (or the toolbar) away.
+  const [panelTab, setPanelTab] = useState<PanelTab>("chat");
+  const [soundSlot, setSoundSlot] = useState<HTMLElement | null>(null);
+  const toggleSound = useCallback(() => {
+    if (chatOpen && panelTab === "sound") {
+      setChatOpen(false);
+    } else {
+      setChatOpen(true);
+      setPanelTab("sound");
+    }
+  }, [chatOpen, panelTab]);
   const [sidebarOpen, setSidebarOpen] = useState(() => readPref("otomo.sidebar.open", "1") === "1");
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(readPref("otomo.sidebar.width", "248")) || 248);
   useEffect(() => writePref("otomo.sidebar.open", sidebarOpen ? "1" : "0"), [sidebarOpen]);
@@ -122,6 +134,7 @@ export default function App() {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setAttachments((prev) => [...prev, { ...sel, id, excluded: [] }]);
     setChatOpen(true);
+    setPanelTab("chat");
   }, []);
   useEffect(() => writePref("otomo.chat.width", String(chatWidth)), [chatWidth]);
 
@@ -140,6 +153,7 @@ export default function App() {
     sawBusy.current = false;
     setAsked(true);
     setChatOpen(true);
+    setPanelTab("chat");
   }, [library.songs]);
   const { songs, pending, previewPending, play } = library;
   useEffect(() => {
@@ -282,10 +296,12 @@ export default function App() {
         e.preventDefault();
         exportSong(source);
       }
-      // ⌘L, as in Cursor: show or hide Claude.
+      // ⌘L, as in Cursor: show or hide Claude. With the Sound tab up it
+      // goes to Chat instead of closing the panel.
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
         e.preventDefault();
-        setChatOpen((v) => !v);
+        if (chatOpen && panelTab !== "chat") setPanelTab("chat");
+        else setChatOpen((v) => !v);
       }
       // ⌘, opens Settings (in the app the menu item takes it first).
       if (e.metaKey && e.key === ",") {
@@ -300,7 +316,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [openFiles, exportSong, source]);
+  }, [openFiles, exportSong, source, chatOpen, panelTab]);
 
   return (
     <div
@@ -371,6 +387,9 @@ export default function App() {
           onPaste={libraryAvailable() ? pasteClip : undefined}
           onHistory={libraryAvailable() ? (id, back, seconds) => void history(id, back, seconds) : undefined}
           pasteStaged={library.pending.some((p) => p.songId === source?.id)}
+          soundSlot={soundSlot}
+          onShowSound={libraryAvailable() ? toggleSound : undefined}
+          soundShown={chatOpen && panelTab === "sound"}
         />
       </main>
       {libraryAvailable() && (
@@ -378,6 +397,9 @@ export default function App() {
           library={library}
           open={chatOpen}
           onToggle={() => setChatOpen((v) => !v)}
+          tab={panelTab}
+          onTabChange={setPanelTab}
+          soundSlotRef={setSoundSlot}
           width={chatWidth}
           onResize={setChatWidth}
           attachments={attachments}

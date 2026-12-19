@@ -2612,19 +2612,167 @@ body.resizing {
   border-bottom: 1px solid var(--border);
 }
 
+/* The panel's switcher, Chat | Sound: the pill tabs of Cap's editor. Only
+   the tab's body changes, so the panel keeps its width and place. */
+.panel-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--seg-track);
+  border: 1px solid var(--border);
+}
+
+.panel-tabs button {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: var(--c-text-sm);
+  font-weight: 500;
+  color: var(--text-dim);
+  transition: background 0.18s var(--c-ease), color 0.18s var(--c-ease);
+}
+
+.panel-tabs button:hover {
+  color: var(--text);
+}
+
+.panel-tabs button.on {
+  background: var(--seg-thumb);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 0 0 0.5px var(--border-strong);
+}
+
+.panel-tabs + .chat-head-text {
+  padding-left: var(--c-space-2);
+}
+
+/* One tab's body; a switch fades the new one in. */
+.panel-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: panel-in 0.18s var(--c-ease);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-pane {
+    animation: none;
+  }
+}
+
+/* ---------- Sound tab ----------
+   Sections split by hairlines, a small heading each, labels above their
+   controls and controls the panel's full width, as in Cap's Style tab. */
+.side-sound {
+  overflow-y: auto;
+}
+
+.pane-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-space-3);
+  padding: var(--c-space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.pane-heading {
+  margin: 0;
+  font-size: var(--c-text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.choice {
+  height: 34px;
+  padding: 0 var(--c-space-3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--control);
+  font-size: var(--c-text);
+  color: var(--text-dim);
+  text-align: left;
+  transition: border-color 0.18s var(--c-ease), color 0.18s var(--c-ease);
+}
+
+.choice:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.choice.on {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.choice-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-faint);
+}
+
+.choice.on .choice-dot {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 3px, transparent 3.5px);
+}
+
+.sound-pane .acoustics {
+  gap: var(--c-space-4);
+}
+
+.sound-pane .acoustics-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.sound-pane select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: var(--c-text);
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.sound-pane .segmented {
+  display: flex;
+}
+
+.sound-pane .segmented button {
+  flex: 1;
+  height: 26px;
+}
+
 .chat-head-text {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: baseline;
   gap: var(--c-space-2);
-}
-
-.chat-head-title {
-  flex: none;
-  font-size: var(--c-text);
-  font-weight: 600;
-  color: var(--text);
 }
 
 .chat-head-sub {

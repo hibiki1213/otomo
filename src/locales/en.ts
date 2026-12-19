@@ -203,6 +203,15 @@ export const en = {
     playTitle: "Play / Pause (Space)",
   },
 
+  /** The right-hand panel's switcher. The tab names stay English in every language. */
+  panel: {
+    label: "Panel",
+    chat: "Chat",
+    sound: "Sound",
+    acoustics: "Acoustics",
+    showSound: "Sound settings",
+  },
+
   view: {
     label: "View",
     roll: "Piano roll",

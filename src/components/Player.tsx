@@ -156,6 +156,9 @@ export default function Player({
   onPaste,
   pasteStaged,
   onHistory,
+  soundSlot,
+  onShowSound,
+  soundShown,
 }: {
   source: SongSource | null;
   /** Banners about the library (errors, Claude's waiting edits), shown just
@@ -182,6 +185,15 @@ export default function Player({
   pasteStaged?: boolean;
   /** ⌘Z / ⌘⇧Z on the open song; `seconds` is where to come back to. */
   onHistory?: (songId: number, back: boolean, seconds: number) => void;
+  /**
+   * The side panel's Sound tab, while it shows. With `onShowSound` the sound
+   * settings live there instead of under the toolbar's button.
+   */
+  soundSlot?: HTMLElement | null;
+  /** Brings up the side panel's Sound tab (or puts it away again). */
+  onShowSound?: () => void;
+  /** The Sound tab is what the side panel shows. */
+  soundShown?: boolean;
 }) {
   const { t } = useI18n();
   const engineRef = useRef<PlaybackEngine | null>(null);
@@ -696,6 +708,37 @@ export default function Player({
     return cur;
   }, [song, position]);
 
+  // The side panel's Sound tab: the engine, then the room it plays in.
+  const soundPane = (
+    <div className="sound-pane">
+      {RustEngine.available() && (
+        <section className="pane-section">
+          <h3 className="pane-heading">{t.player.engine}</h3>
+          <div className="choice-list" role="radiogroup" aria-label={t.player.engine}>
+            {(["native", "web"] as const).map((kind) => (
+              <button
+                key={kind}
+                role="radio"
+                aria-checked={engineKind === kind}
+                className={`choice${engineKind === kind ? " on" : ""}`}
+                onClick={() => setEngineKind(kind)}
+              >
+                <span className="choice-dot" aria-hidden />
+                {kind === "native" ? t.player.engineNative : t.player.engineWeb}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {engineKind === "native" && (
+        <section className="pane-section">
+          <h3 className="pane-heading">{t.panel.acoustics}</h3>
+          <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />
+        </section>
+      )}
+    </div>
+  );
+
   return (
     <div className="card">
       {!song && notices}
@@ -730,19 +773,23 @@ export default function Player({
             onVolume={onVolume}
             onOpen={onOpenFiles}
             onExport={onExport}
+            onSound={onShowSound}
+            soundShown={soundShown}
             sound={
-              <div className="sound-settings">
-                {RustEngine.available() && (
-                  <label className="sound-row">
-                    <span className="sound-label">{t.player.engine}</span>
-                    <select value={engineKind} onChange={(e) => setEngineKind(e.target.value as EngineKind)}>
-                      <option value="native">{t.player.engineNative}</option>
-                      <option value="web">{t.player.engineWeb}</option>
-                    </select>
-                  </label>
-                )}
-                {engineKind === "native" && <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />}
-              </div>
+              onShowSound ? null : (
+                <div className="sound-settings">
+                  {RustEngine.available() && (
+                    <label className="sound-row">
+                      <span className="sound-label">{t.player.engine}</span>
+                      <select value={engineKind} onChange={(e) => setEngineKind(e.target.value as EngineKind)}>
+                        <option value="native">{t.player.engineNative}</option>
+                        <option value="web">{t.player.engineWeb}</option>
+                      </select>
+                    </label>
+                  )}
+                  {engineKind === "native" && <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />}
+                </div>
+              )
             }
           />
 
@@ -812,6 +859,10 @@ export default function Player({
         />
       )}
 
+      {/* The Sound tab's contents. While the tab is hidden they stay mounted
+          out of sight, so the saved room still applies at startup. */}
+      {onShowSound &&
+        (soundSlot ? createPortal(soundPane, soundSlot) : <div hidden>{soundPane}</div>)}
     </div>
   );
 }
@@ -948,6 +999,8 @@ function Toolbar({
   onOpen,
   onExport,
   sound,
+  onSound,
+  soundShown,
 }: {
   song: SongInfo;
   /** The library's name for the song, which the user can rename. */
@@ -966,6 +1019,9 @@ function Toolbar({
   onExport?: () => void;
   /** The sound settings (engine, room, seat, output), behind one button. */
   sound: React.ReactNode;
+  /** When present the settings live in the side panel: the button shows it. */
+  onSound?: () => void;
+  soundShown?: boolean;
 }) {
   const { t } = useI18n();
   const tempoVaries = song.bpmMin !== song.bpmMax;
@@ -1074,9 +1130,15 @@ function Toolbar({
       </div>
 
       <div className="toolbar-actions">
-        <Popover title={t.player.sound} icon={<SoundIcon />}>
-          {sound}
-        </Popover>
+        {onSound ? (
+          <ToolButton title={t.panel.showSound} pressed={soundShown} onClick={onSound}>
+            <SoundIcon />
+          </ToolButton>
+        ) : (
+          <Popover title={t.player.sound} icon={<SoundIcon />}>
+            {sound}
+          </Popover>
+        )}
         <ToolButton title={t.sidebar.openFiles} onClick={onOpen}>
           <FolderIcon />
         </ToolButton>

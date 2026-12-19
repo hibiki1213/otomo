@@ -197,6 +197,14 @@ export const ja: Messages = {
     playTitle: "再生 / 一時停止（Space）",
   },
 
+  panel: {
+    label: "パネル",
+    chat: "Chat",
+    sound: "Sound",
+    acoustics: "響き",
+    showSound: "サウンド設定",
+  },
+
   view: {
     label: "表示",
     roll: "ピアノロール",
