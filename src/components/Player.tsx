@@ -7,7 +7,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  MidiEngine,
   keySignatureLabel,
   type PlaybackEngine,
   type PlayerState,
@@ -15,7 +14,7 @@ import {
   type TimeSignatureEvent,
   type KeySignatureEvent,
   type MarkerEvent,
-} from "@/lib/midiEngine";
+} from "@/lib/song";
 import { gmInstrumentGroups, prettyInstrumentName } from "@/lib/gm";
 import { messages, useI18n } from "@/lib/i18n";
 import { RustEngine } from "@/lib/rustEngine";
@@ -35,7 +34,6 @@ import EventList from "@/components/EventList";
 import {
   ExportIcon,
   FitIcon,
-  Popover,
   SoundIcon,
   FolderIcon,
   FollowIcon,
@@ -61,12 +59,6 @@ import {
 export type RollSelectionDraft = Omit<RollSelection, "id" | "songId" | "songTitle" | "excluded">;
 /** A copied range before the song it came from is attached. */
 export type RollClipDraft = Omit<RollClip, "songId" | "songTitle" | "staged">;
-
-type EngineKind = "native" | "web";
-
-function createEngine(kind: EngineKind): PlaybackEngine {
-  return kind === "native" ? new RustEngine() : new MidiEngine();
-}
 
 /* ---------- icons ---------- */
 
@@ -234,9 +226,6 @@ export default function Player({
     name: string;
     id: number;
   } | null>(null);
-  const [engineKind, setEngineKind] = useState<EngineKind>(() =>
-    RustEngine.available() ? "native" : "web"
-  );
 
   const [song, setSong] = useState<SongInfo | null>(null);
   /** The file behind `song`, for the event list. */
@@ -325,10 +314,10 @@ export default function Player({
     []
   );
 
-  // (Re)create the engine when the backend changes; reload the current song
-  // into the new engine so the two can be A/B compared.
+  // One engine for the player's life; a song loaded before it was ready is
+  // loaded into it.
   useEffect(() => {
-    const engine = createEngine(engineKind);
+    const engine: PlaybackEngine = new RustEngine();
     engine.onState = (s) => {
       setState(s);
       onStateChangeRef.current(s);
@@ -339,7 +328,7 @@ export default function Player({
     const last = lastSongRef.current;
     if (last) void loadBuffer(last.buffer, last.name, last.id);
     return () => engine.dispose();
-  }, [engineKind, loadBuffer]);
+  }, [loadBuffer]);
 
   // A different song was picked in the library. Keyed on the request token,
   // so editing the entry (a rename, say) never interrupts what is playing.
@@ -503,7 +492,7 @@ export default function Player({
 
   // Family names are in the current language.
   const instrumentGroups = useMemo(() => gmInstrumentGroups(), [t]);
-  const instruments = useTrackInstruments(song, songId, engineKind === "native");
+  const instruments = useTrackInstruments(song, songId, RustEngine.available());
 
   const attachSelection = useMemo(() => {
     if (!onAttachSelection) return undefined;
@@ -574,9 +563,7 @@ export default function Player({
     const usesSf2 = !source || source.choice.kind === "sf2";
     return (
       <>
-        {engineKind === "native" && (
-          <InstrumentPicker track={track.index} trackName={track.name} instruments={instruments} />
-        )}
+        <InstrumentPicker track={track.index} trackName={track.name} instruments={instruments} />
         {!track.isPercussion && usesSf2 && (
           <select
             className="track-instrument-select"
@@ -696,7 +683,6 @@ export default function Player({
     loadingTracks,
     instrumentGroups,
     changeTrackProgram,
-    engineKind,
     instruments,
     compactTracks,
     t,
@@ -789,30 +775,7 @@ export default function Player({
 
       {soundTab === "acoustics" && (
         <div className="sound-body" key="acoustics">
-          {RustEngine.available() && (
-            <section className="pane-section">
-              <h3 className="pane-heading">{t.player.engine}</h3>
-              <div className="segmented" role="radiogroup" aria-label={t.player.engine}>
-                {(["native", "web"] as const).map((kind) => (
-                  <button
-                    key={kind}
-                    role="radio"
-                    aria-checked={engineKind === kind}
-                    className={engineKind === kind ? "on" : ""}
-                    onClick={() => setEngineKind(kind)}
-                    title={kind === "native" ? t.player.engineNative : t.player.engineWeb}
-                  >
-                    {kind === "native" ? t.panel.native : t.panel.webAudio}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-          {engineKind === "native" ? (
-            <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />
-          ) : (
-            <p className="pane-note">{t.acoustics.webNote}</p>
-          )}
+          <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />
         </div>
       )}
 
@@ -888,22 +851,6 @@ export default function Player({
             onExport={onExport}
             onSound={onShowSound}
             soundShown={soundShown}
-            sound={
-              onShowSound ? null : (
-                <div className="sound-settings">
-                  {RustEngine.available() && (
-                    <label className="sound-row">
-                      <span className="sound-label">{t.player.engine}</span>
-                      <select value={engineKind} onChange={(e) => setEngineKind(e.target.value as EngineKind)}>
-                        <option value="native">{t.player.engineNative}</option>
-                        <option value="web">{t.player.engineWeb}</option>
-                      </select>
-                    </label>
-                  )}
-                  {engineKind === "native" && <AcousticsBar onOpenLibrary={() => setShowLibrary(true)} />}
-                </div>
-              )
-            }
           />
 
           {notices}
@@ -977,7 +924,7 @@ export default function Player({
         />
       )}
 
-      {showLibrary && engineKind === "native" && (
+      {showLibrary && (
         <LibraryManager
           instruments={instruments}
           onClose={() => setShowLibrary(false)}
@@ -1124,7 +1071,6 @@ function Toolbar({
   currentKey,
   onOpen,
   onExport,
-  sound,
   onSound,
   soundShown,
 }: {
@@ -1136,9 +1082,7 @@ function Toolbar({
   currentKey: KeySignatureEvent | null;
   onOpen: () => void;
   onExport?: () => void;
-  /** The sound settings (engine, room, seat, output), behind one button. */
-  sound: React.ReactNode;
-  /** When present the settings live in the side panel: the button shows it. */
+  /** Shows the side panel's Sound tab. */
   onSound?: () => void;
   soundShown?: boolean;
 }) {
@@ -1182,14 +1126,10 @@ function Toolbar({
       </div>
 
       <div className="toolbar-actions">
-        {onSound ? (
+        {onSound && (
           <ToolButton title={t.panel.showSound} pressed={soundShown} onClick={onSound}>
             <SoundIcon />
           </ToolButton>
-        ) : (
-          <Popover title={t.player.sound} icon={<SoundIcon />}>
-            {sound}
-          </Popover>
         )}
         <ToolButton title={t.sidebar.openFiles} onClick={onOpen}>
           <FolderIcon />

@@ -1,6 +1,5 @@
 use tauri::Manager;
 
-mod asset_cache;
 mod chat;
 mod control;
 mod engine;
@@ -47,8 +46,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            asset_cache::asset_cache_get,
-            asset_cache::asset_cache_put,
             engine::engine_load_soundfont,
             engine::engine_load_song,
             engine::engine_play,

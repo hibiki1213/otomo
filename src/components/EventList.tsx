@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SongInfo } from "@/lib/midiEngine";
+import type { SongInfo } from "@/lib/song";
 import { listEvents, type EventCategory, type EventListing } from "@/lib/midiEvents";
 import { useI18n } from "@/lib/i18n";
 import { beatPosition, buildBarMap, buildTempoMap } from "@/lib/timeline";

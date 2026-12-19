@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "./i18n";
-import type { SongInfo } from "./midiEngine";
+import type { SongInfo } from "./song";
 import {
   choiceKey,
   clearSongInstruments,

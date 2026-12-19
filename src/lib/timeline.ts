@@ -3,7 +3,7 @@
  * its time signatures make. Shared by the piano roll, its lanes and the
  * event list, so a bar number means the same everywhere.
  */
-import type { SongInfo, TempoEvent, TimeSignatureEvent } from "./midiEngine";
+import type { SongInfo, TempoEvent, TimeSignatureEvent } from "./song";
 import type { BarBeat } from "./rollSelection";
 
 export interface TempoSegment {

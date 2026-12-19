@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messages } from "./i18n";
-import type { SongInfo } from "./midiEngine";
+import type { SongInfo } from "./song";
 import type { SongSource } from "@/components/Player";
 import {
   applyPending,

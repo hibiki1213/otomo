@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ControlPoint, SongInfo } from "@/lib/midiEngine";
+import type { ControlPoint, SongInfo } from "@/lib/song";
 import { useI18n } from "@/lib/i18n";
 import { ccName } from "@/lib/midiNames";
 

@@ -131,7 +131,6 @@ export const ja: Messages = {
     dryHint: "響きを足さない",
     reverbTime: (rt60) => `残響 ${rt60} 秒`,
     librariesHint: "内蔵の音の代わりに鳴らす楽器をダウンロード",
-    webNote: "会場・座席・ヘッドホンはネイティブエンジンで使えます。",
   },
 
   libraries: {
@@ -186,8 +185,6 @@ export const ja: Messages = {
     unmute: "ミュート解除",
     muted: "ミュート中",
     engine: "音源エンジン",
-    engineNative: "ネイティブ（SF2 / Rust）",
-    engineWeb: "Web Audio（旧）",
     dropTitle: "MIDI ファイルをドロップ",
     dropSub: "開いた曲はライブラリに残ります",
     chooseFile: "ファイルを選択",
@@ -213,8 +210,6 @@ export const ja: Messages = {
     showSound: "サウンド設定",
     instruments: "楽器",
     mix: "ミックス",
-    native: "ネイティブ",
-    webAudio: "Web Audio",
     soundTabs: "サウンド設定",
     noTracks: "まだトラックがありません。",
     percussion: "ドラムは内蔵のキットで鳴ります。",

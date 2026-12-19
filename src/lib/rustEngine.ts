@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isTauri } from "./assetCache";
+const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 import {
   parseSong,
   type NoteEvent,
@@ -7,7 +7,7 @@ import {
   type PlayerState,
   type RawChannelEvent,
   type SongInfo,
-} from "./midiEngine";
+} from "./song";
 
 interface EngineStatus {
   position: number;

@@ -8,7 +8,7 @@ import Player from "@/components/Player";
 import SettingsDialog from "@/components/SettingsDialog";
 import Sidebar from "@/components/Sidebar";
 import UpdateDialog from "@/components/UpdateDialog";
-import type { PlayerState } from "@/lib/midiEngine";
+import type { PlayerState } from "@/lib/song";
 import type { RollSelection } from "@/lib/rollSelection";
 import { useI18n } from "@/lib/i18n";
 import { libraryAvailable, type PasteRequest, type RollClip } from "@/lib/songsApi";

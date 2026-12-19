@@ -136,7 +136,6 @@ export const en = {
     dryHint: "Nothing added",
     reverbTime: (rt60: string) => `Reverb ${rt60} s`,
     librariesHint: "Download instruments that play in place of the built-in sounds",
-    webNote: "Venues, seats and headphones need the native engine.",
   },
 
   libraries: {
@@ -192,8 +191,6 @@ export const en = {
     unmute: "Unmute",
     muted: "Muted",
     engine: "Sound engine",
-    engineNative: "Native (SF2 / Rust)",
-    engineWeb: "Web Audio (legacy)",
     dropTitle: "Drop a MIDI file",
     dropSub: "Songs you open stay in your library",
     chooseFile: "Choose File",
@@ -220,8 +217,6 @@ export const en = {
     showSound: "Sound settings",
     instruments: "Instruments",
     mix: "Mix",
-    native: "Native",
-    webAudio: "Web Audio",
     soundTabs: "Sound settings",
     noTracks: "No tracks yet.",
     percussion: "Drums play from the built-in kit.",
