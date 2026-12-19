@@ -851,7 +851,7 @@ fn bounce_renders_whole_song_and_restores_playback() {
 
     let bounce = |r: &mut Renderer, include: Option<Vec<bool>>| {
         let (tx, rx) = channel();
-        r.handle(Command::Bounce(Box::new(bounce::Job::new(include, tx))));
+        r.handle(Command::Bounce(Box::new(bounce::Job::new(include, None, tx))));
         rx.recv().unwrap().unwrap()
     };
     let all = bounce(&mut r, Some(vec![true, true, true]));
@@ -873,4 +873,38 @@ fn bounce_renders_whole_song_and_restores_playback() {
         std::fs::write(format!("{dir}/bounce.wav"), bounce::wav(&all, SR)).unwrap();
         std::fs::write(format!("{dir}/bounce.mp3"), bounce::mp3(&all, SR).unwrap()).unwrap();
     }
+}
+
+/// Stems: each track alone, at the length of the mix, so every file is the
+/// same length and starts at 0 — and they still differ from one another.
+#[test]
+fn bounce_stems_match_mix_length() {
+    let Some((mut r, _t)) = renderer(SpatialConfig::default()) else { return };
+    r.handle(Command::LoadSong(Box::new(load_song(&test_song(), SR))));
+    let bounce = |r: &mut Renderer, include: Vec<bool>, length: Option<usize>| {
+        let (tx, rx) = channel();
+        r.handle(Command::Bounce(Box::new(bounce::Job::new(Some(include), length, tx))));
+        rx.recv().unwrap().unwrap()
+    };
+    let mix = bounce(&mut r, vec![true, true, true], None);
+    let frames = mix.len() / 2;
+
+    // Trimmed to its own sound, the short drum track would come out shorter.
+    let drums_alone = bounce(&mut r, vec![false, true, false], None);
+    assert!(drums_alone.len() < mix.len(), "{} vs {}", drums_alone.len(), mix.len());
+
+    let stems: Vec<Vec<f32>> = (0..3)
+        .map(|t| bounce(&mut r, (0..3).map(|i| i == t).collect(), Some(frames)))
+        .collect();
+    for (t, stem) in stems.iter().enumerate() {
+        assert_eq!(stem.len(), mix.len(), "stem {t}");
+        assert!(rms(stem) > 1e-4, "stem {t} silent");
+        // Each starts where the mix does: something sounds in the first 0.1 s.
+        let opening = &stem[..(SR as usize / 10) * 2];
+        if t < 2 {
+            assert!(rms(opening) > 1e-4, "stem {t} doesn't start at 0");
+        }
+    }
+    // The violin comes in at 1 s: silent before, so it was not shifted.
+    assert!(rms(&stems[2][..(SR as usize * 9 / 10) * 2]) < 1e-4);
 }

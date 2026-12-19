@@ -18,6 +18,8 @@ import {
 type Kind = "score" | "audio" | "midi";
 type ScoreFormat = "pdf" | "musicxml";
 type AudioFormat = "wav" | "mp3";
+/** One mixed file, or one per instrument (stems). */
+type AudioFiles = "mixed" | "stems";
 type Contents = "score" | "parts";
 type PartFiles = "separate" | "combined";
 
@@ -37,6 +39,7 @@ interface Prefs {
   kind: Kind;
   scoreFormat: ScoreFormat;
   audioFormat: AudioFormat;
+  audioFiles: AudioFiles;
   partFiles: PartFiles;
   paper: Paper;
 }
@@ -48,6 +51,7 @@ function loadPrefs(): Prefs {
     kind: "score",
     scoreFormat: "pdf",
     audioFormat: "wav",
+    audioFiles: "mixed",
     partFiles: "separate",
     paper: letter ? "letter" : "a4",
   };
@@ -185,7 +189,8 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
       multiRests: parts,
     });
 
-  const run = () => (kind === "score" ? runScore() : runSound());
+  const stems = kind === "audio" && prefs.audioFiles === "stems";
+  const run = () => (kind === "score" ? runScore() : stems ? runStems() : runSound());
 
   /** One file: the MIDI as it is, or the song rendered to audio. */
   const runSound = async () => {
@@ -227,6 +232,68 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
       if (e === CANCELLED || String(e).includes("cancelled")) setError(t.exporter.cancelled);
       else setError(t.exporter.failed(String(e)));
     } finally {
+      setProgress(null);
+      setConfirmCancel(false);
+    }
+  };
+
+  /**
+   * One audio file per checked instrument, each rendered alone. All are cut
+   * to the length of the mix of the same tracks, so they line up from 0.
+   */
+  const runStems = async () => {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({ directory: true, multiple: false, title: t.exporter.chooseStemFolder });
+    const folder = typeof picked === "string" ? picked : null;
+    if (!folder) return;
+
+    setError(null);
+    setSaved(null);
+    cancelRef.current = false;
+    setConfirmCancel(false);
+    const title = fileStem(target.title);
+    const format = prefs.audioFormat;
+    const total = chosen.length;
+    // A lone stem is its own mix: no need to measure first.
+    const measure = total > 1;
+    const passes = total + (measure ? 1 : 0);
+    let pass = 0;
+    const written: string[] = [];
+    // Each render runs in one call; its progress is read alongside.
+    const poll = window.setInterval(() => {
+      if (cancelRef.current) void bounceCancel();
+      void bounceProgress().then((f) => {
+        if (cancelRef.current) return;
+        const stage: Stage = measure && pass === 0 ? "measure" : f >= 1 ? "write" : "render";
+        setProgress((p) => p && { ...p, stage, fraction: (pass + Math.min(f, 1)) / passes });
+      });
+    }, 150);
+    try {
+      let lengthFrames: number | undefined;
+      if (measure) {
+        step(0, total, "measure", 0);
+        lengthFrames = await bounceAudio({ format, tracks: chosen.map((tr) => tr.index) });
+        pass = 1;
+      }
+      const names = new Map<string, number>();
+      for (const [n, tr] of chosen.entries()) {
+        step(n + 1, total, "render", pass / passes);
+        // Two tracks with one name ("Violin", "Violin") get numbered.
+        const base = fileStem(`${title} - ${tr.name}`);
+        const seen = names.get(base) ?? 0;
+        names.set(base, seen + 1);
+        const path = `${folder}/${seen ? `${base} ${seen + 1}` : base}.${format}`;
+        await bounceAudio({ path, format, tracks: [tr.index], lengthFrames });
+        written.push(path);
+        pass += 1;
+      }
+      setSaved(written);
+    } catch (e) {
+      if (written.length) setSaved(written);
+      if (e === CANCELLED || String(e).includes("cancelled")) setError(t.exporter.cancelled);
+      else setError(t.exporter.failed(String(e)));
+    } finally {
+      window.clearInterval(poll);
       setProgress(null);
       setConfirmCancel(false);
     }
@@ -401,6 +468,25 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
             </div>
           )}
 
+          {kind === "audio" && (
+            <div className="export-field">
+              <span className="export-label">{t.exporter.files}</span>
+              <div className="segmented">
+                {(["mixed", "stems"] as const).map((f) => (
+                  <button
+                    key={f}
+                    className={prefs.audioFiles === f ? "on" : ""}
+                    disabled={busy}
+                    onClick={() => update({ audioFiles: f })}
+                  >
+                    {t.exporter.audioFiles[f]}
+                  </button>
+                ))}
+              </div>
+              {stems && <p className="export-note">{t.exporter.stemsHint}</p>}
+            </div>
+          )}
+
           {kind === "midi" && <p className="export-note">{t.exporter.midiHint}</p>}
 
           {kind === "score" && (
@@ -502,14 +588,17 @@ export default function ExportDialog({ target, onClose }: { target: ExportTarget
             <ExportProgress
               progress={progress}
               stages={
-                kind === "audio"
-                  ? ["render", "write"]
-                  : kind === "midi"
-                    ? ["write"]
-                    : prefs.scoreFormat === "pdf"
-                      ? ["prepare", "engrave", "write"]
-                      : ["prepare", "write"]
+                stems
+                  ? ["measure", "render", "write"]
+                  : kind === "audio"
+                    ? ["render", "write"]
+                    : kind === "midi"
+                      ? ["write"]
+                      : prefs.scoreFormat === "pdf"
+                        ? ["prepare", "engrave", "write"]
+                        : ["prepare", "write"]
               }
+              perInstrument={stems}
               confirming={confirmCancel}
               onCancel={() => {
                 if (confirmCancel) cancelRef.current = true;
@@ -560,7 +649,7 @@ function PageImage({ svg, paper }: { svg: string; paper: Paper }) {
   return <img className={`export-page is-${paper}`} src={url} alt="" />;
 }
 
-type Stage = "prepare" | "engrave" | "render" | "write";
+type Stage = "prepare" | "engrave" | "measure" | "render" | "write";
 interface Progress {
   /** Which file (or part) of how many. */
   n: number;
@@ -574,7 +663,7 @@ interface Progress {
 /** Thrown between steps when Cancel was confirmed. */
 const CANCELLED = new Error("cancelled");
 
-const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, render: 0, write: 0.85 };
+const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, measure: 0, render: 0, write: 0.85 };
 
 /**
  * An export under way: a ring that fills as parts are done, the stage in
@@ -584,12 +673,15 @@ const STAGE_SHARE: Record<Stage, number> = { prepare: 0, engrave: 0.35, render: 
 function ExportProgress({
   progress,
   stages,
+  perInstrument,
   confirming,
   onCancel,
   onKeepGoing,
 }: {
   progress: Progress;
   stages: Stage[];
+  /** Counting instruments (stems) rather than parts. */
+  perInstrument: boolean;
   confirming: boolean;
   onCancel: () => void;
   onKeepGoing: () => void;
@@ -628,7 +720,7 @@ function ExportProgress({
           ))}
         </ol>
         <span className="export-progress-stats">
-          {t.exporter.stats(n, total, seconds)}
+          {perInstrument ? t.exporter.stemStats(n, total, seconds) : t.exporter.stats(n, total, seconds)}
         </span>
       </div>
       {confirming ? (
