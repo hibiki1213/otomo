@@ -149,11 +149,13 @@ button:focus-visible,
 }
 
 /* ---------- Window shell ----------
-   The window itself is translucent (macOS vibrancy), so the sidebar lets the
-   desktop through and only the content pane is opaque. */
+   One window colour, and on it three cards with the same gutter, radius,
+   hairline and shadow: the library, the song, the side panel. The traffic
+   lights sit inside the library's card, as in the Mac's own apps. */
 .shell {
   height: 100%;
   display: flex;
+  background: var(--bg);
 }
 
 .sidebar {
@@ -162,19 +164,23 @@ button:focus-visible,
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--sidebar);
-  border-right: 1px solid var(--border);
+  margin: var(--gutter) 0 var(--gutter) var(--gutter);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: var(--card-shadow);
 }
 
-/* Room for the traffic lights and the toggle; also drags the window. */
+/* Room for the traffic lights and the toggle; also drags the window. The
+   card starts a gutter down, so its contents keep the title bar's line. */
 .sidebar-drag {
-  height: var(--titlebar-h);
+  height: calc(var(--titlebar-h) - var(--gutter));
   flex: none;
 }
 
 .sidebar-resize {
   position: absolute;
-  right: -3px;
+  right: -7px;
   top: 0;
   bottom: 0;
   width: 6px;
@@ -344,8 +350,7 @@ button:focus-visible,
 }
 
 .song-more.current {
-  color: var(--accent-ink);
-  background: var(--accent-press);
+  background: var(--control-hover);
 }
 
 .song-item:hover .song-more,
@@ -358,8 +363,7 @@ button:focus-visible,
 }
 
 .song-row.current {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--control-active);
 }
 
 .song-text {
@@ -385,18 +389,14 @@ button:focus-visible,
   text-overflow: ellipsis;
 }
 
-.song-row.current .song-sub {
-  color: color-mix(in srgb, var(--accent-ink) 75%, transparent);
-}
+
 
 .song-star {
   font-size: 10px;
   color: var(--text-faint);
 }
 
-.song-row.current .song-star {
-  color: var(--accent-ink);
-}
+
 
 .song-rename {
   font: inherit;
@@ -422,7 +422,7 @@ button:focus-visible,
 }
 
 .song-row.current .song-state {
-  opacity: 0.55;
+  color: var(--accent-text);
 }
 
 .song-state i {
@@ -1388,7 +1388,9 @@ input[type="range"]::-moz-range-thumb {
   gap: 4px;
   height: 40px;
   container: viewbar / inline-size;
-  padding: 0 8px 0 10px;
+  /* The switcher sits 5px in from the card's top and left alike, so its
+     corners follow the card's. */
+  padding: 0 5px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1406,12 +1408,6 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Narrow: the hint goes first, then the words on the Show button. */
-@container viewbar (max-width: 620px) {
-  .view-bar-hint {
-    display: none;
-  }
-}
-
 @container viewbar (max-width: 480px) {
   .show-menu-label,
   .show-menu-count {
@@ -1428,19 +1424,8 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .view-bar {
-    padding: 0 4px 0 6px;
+    padding: 0 5px;
   }
-}
-
-.view-bar-hint {
-  flex: 1;
-  min-width: 0;
-  margin-left: 10px;
-  font-size: 11.5px;
-  color: var(--text-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .segmented-control {
@@ -1448,7 +1433,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   padding: 2px;
   gap: 2px;
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--seg-track);
   border: 1px solid var(--border);
 }

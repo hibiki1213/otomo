@@ -224,7 +224,6 @@ export const ja: Messages = {
 
   roll: {
     show: "表示",
-    hint: "ドラッグで範囲を選んでチャットに渡せます",
     follow: "再生ヘッドに追従",
     zoomOut: "ズームアウト（⌘ + スクロール）",
     zoomIn: "ズームイン（⌘ + スクロール）",

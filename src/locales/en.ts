@@ -232,7 +232,6 @@ export const en = {
   roll: {
     /** Opens the checklist of lanes drawn with the notes. */
     show: "Show",
-    hint: "Drag to select a range and add it to the chat",
     follow: "Follow the playhead",
     zoomOut: "Zoom out (⌘ + scroll)",
     zoomIn: "Zoom in (⌘ + scroll)",

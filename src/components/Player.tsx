@@ -2398,7 +2398,6 @@ function PianoRoll({
 
   const tools = (
     <>
-      {onAttach && <span className="view-bar-hint">{t.roll.hint}</span>}
       <ShowMenu label={t.roll.show} options={showOptions} onToggle={(k) => toggleLane(k as keyof RollLanes)} />
       <div className="tool-sep" />
       <ToolButton title={t.roll.follow} pressed={follow} onClick={() => setFollow((f) => !f)}>
